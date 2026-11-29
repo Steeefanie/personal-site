@@ -13,9 +13,15 @@ Hyalite; other engines use CSS without refraction. Development can force WebGL
 with ?webgl-glass=1. The previous local checkpoint is preserved separately.
 
 Background capture includes main content (article title, deck, tags, body) and
-footer, with a 24 MiB cache budget. Captures stay local and are never uploaded.
-Cross-origin media may fail to capture; CSS remains the complete fallback.
-iPhone performance depends on content/GPU and still requires real-device testing.
+footer, with a 24 MiB cache budget and fontEmbedCSS disabled so WebKit does not
+fetch and inline all 216 subset webfonts into every tile. Interactive floating
+chrome and selection sliders carry data-liquid-glass-ignore so hover/drag motion
+never invalidates backdrop tiles. Each active surface uses a compact lens map
+and renders directly to its own WebGL canvas (capped with shared-canvas fallback)
+to avoid cross-context 2D copies and shared backing-store resize thrashing.
+Captures stay local and are never uploaded. Cross-origin media may fail to
+capture; CSS remains the complete fallback. iPhone performance depends on
+content/GPU and still requires real-device testing.
 
 Material strength 0.16, bend 0.7, bendWidth 0.22, dispersion 0.16. Icons and compact
 controls use blur 2; menus, search, expanded contents and dialogs use blur 3.

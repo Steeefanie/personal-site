@@ -10,9 +10,9 @@ const labels = {
 };
 ---
 
-<div class="recipe-view-switch glass-control" role="group" aria-label={labels.group[locale]} data-recipe-view-switch>
+<div class="recipe-view-switch glass-control" role="group" aria-label={labels.group[locale]} data-recipe-view-switch data-liquid-glass-ignore>
   <div class="top-chrome-surface glass-surface" data-glass="control" aria-hidden="true"></div>
-  <span class="selection-slider" aria-hidden="true"></span>
+  <span class="selection-slider" aria-hidden="true" data-liquid-glass-ignore></span>
   <button type="button" data-view-option="grid" aria-pressed="true" aria-label={labels.grid[locale]} title={labels.grid[locale]}>
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.2"></rect>

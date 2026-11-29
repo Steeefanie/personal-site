@@ -47,9 +47,13 @@
     border-radius: 999px;
     background: var(--glass-selection-bg, var(--control-hover));
     box-shadow: var(--glass-selection-shadow);
+    will-change: transform;
   }
   .has-selection-slider .selection-slider {
     transition: transform 240ms cubic-bezier(.2,.8,.2,1), width 240ms cubic-bezier(.2,.8,.2,1), height 240ms ease;
+  }
+  .has-selection-slider:where(.primary-nav, .recipe-view-switch, .radio-slider-group) > .selection-slider {
+    transition: transform 240ms cubic-bezier(.2,.8,.2,1);
   }
   :is(.primary-nav, .filter-options, .search-scopes, .recipe-view-switch, .radio-slider-group) {
     touch-action: pan-y pinch-zoom;
@@ -63,7 +67,7 @@
   .primary-nav > .selection-slider {
     width: calc((100% - 24px) / 4 + 2 * var(--selection-expansion));
     height: calc(44px + 2 * var(--selection-expansion));
-    transform: translate(calc(6px - var(--selection-expansion) + var(--selection-index) * (100% + 4px - 2 * var(--selection-expansion))), calc(6px - var(--selection-expansion)));
+    transform: translate3d(calc(6px - var(--selection-expansion) + var(--selection-index) * (100% + 4px - 2 * var(--selection-expansion))), calc(6px - var(--selection-expansion)), 0);
   }
   .listing-filters .filter-options, .search-scopes { width: fit-content; max-width: 100%; padding: 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
   body .recipes-listing .filter-chip:first-child { padding-left: 16px; }

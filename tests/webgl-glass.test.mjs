@@ -1,0 +1,242 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
+import vm from 'node:vm';
+
+const source = stripTypeScriptTypes(readFileSync(new URL('../src/scripts/webgl-glass.ts', import.meta.url), 'utf8'))
+  .replace(/^import \{[^}]+\} from [^;]+;\s*/gm, '')
+  .replace(/import\.meta\.env\.DEV/g, 'false');
+const policySource = stripTypeScriptTypes(readFileSync(new URL('../src/lib/glass-policy.ts', import.meta.url), 'utf8'));
+const { glassBlur, glassEngine, hasStaticGlassBackground } = await import(`data:text/javascript;base64,${Buffer.from(policySource).toString('base64')}`);
+
+class FakeElement {
+  constructor(tagName = 'DIV', { classes = [], dataset = {}, width = 200, height = 56, radius = '28px' } = {}) {
+    this.tagName = tagName;
+    this.dataset = { ...dataset };
+    this.attributes = new Map();
+    this.children = [];
+    this.childNodes = [];
+    this.style = { cssText: '', isolation: '', opacity: '', width: '', height: '', left: '', top: '' };
+    this.isConnected = true;
+    this.width = 0;
+    this.height = 0;
+    this._classes = new Set(classes);
+    this._rect = { width, height };
+    this._radius = radius;
+    this.classList = {
+      contains: (name) => this._classes.has(name),
+      add: (name) => this._classes.add(name),
+      remove: (name) => this._classes.delete(name),
+    };
+  }
+  getAttribute(name) {
+    if (name === 'class') return [...this._classes].join(' ');
+    return this.attributes.get(name) ?? null;
+  }
+  setAttribute(name, value) { this.attributes.set(name, value); }
+  append(...nodes) { this.children.push(...nodes); }
+  remove() { this.removed = true; }
+  closest() { return null; }
+  matches(selector) {
+    return selector.split(',').some((part) => {
+      const s = part.trim();
+      if (s === '[data-glass]') return this.dataset.glass !== undefined;
+      if (s.startsWith('.')) return this._classes.has(s.slice(1));
+      return false;
+    });
+  }
+  querySelector() { return null; }
+  getBoundingClientRect() { return { ...this._rect }; }
+  dispatchEvent() {}
+  getContext() {
+    return {
+      FRAMEBUFFER: 1,
+      COLOR_BUFFER_BIT: 2,
+      isContextLost: () => false,
+      bindFramebuffer() {},
+      viewport() {},
+      clearColor() {},
+      clear() {},
+      getExtension: () => ({ loseContext() {} }),
+    };
+  }
+}
+
+async function setup({ failDirect = false, failMap = false, solid = false } = {}) {
+  const calls = [];
+  const winEvents = new Map();
+  let pageInit;
+  let pageCleanup;
+  let rafQueue = [];
+  let mutationCb;
+  const surfaces = [
+    new FakeElement('DIV', { dataset: { glass: 'navigation' }, width: 359.7, height: 55.8 }),
+    new FakeElement('DIV', { dataset: { glass: 'control' }, width: 106.2, height: 56.1 }),
+  ];
+  const root = new FakeElement('MAIN');
+  const html = new FakeElement('HTML');
+  const head = new FakeElement('HEAD');
+  const body = new FakeElement('BODY');
+  const media = { matches: solid, addEventListener(_t, fn) { this.listeners.push(fn); }, removeEventListener() {}, listeners: [] };
+  const lib = {
+    createSceneCapture(target, options) {
+      calls.push(['createSceneCapture', target, options]);
+      return {
+        register(surface, onReady) {
+          calls.push(['register', surface]);
+          queueMicrotask(() => onReady(true));
+          return { canvas: new FakeElement('CANVAS'), release() { calls.push(['backdrop.release', surface]); } };
+        },
+        destroy() { calls.push(['capture.destroy']); },
+      };
+    },
+    resolveLensOptions: (_preset, overrides) => ({ strength: 0.16, ...overrides }),
+    buildNativeMap(...args) {
+      calls.push(['buildNativeMap', ...args]);
+      if (failMap) throw new Error('map generation failed');
+      return `map:${args[0]}x${args[1]}:${args[5]}:${args[6]}`;
+    },
+    createWebGLEngine(surface, _holder, _canvas, options, onStatus, _plugin, _disableBitmap, presenter) {
+      calls.push(['createWebGLEngine', surface, options, Boolean(presenter)]);
+      if (failDirect && presenter) throw new Error('direct failed');
+      presenter?.prepare(200, 100);
+      presenter?.present(-40, -40, 200, 100, 2);
+      onStatus('active');
+      return {
+        update(next) { calls.push(['engine.update', surface, next]); },
+        destroy() { presenter?.release(); calls.push(['engine.destroy', surface]); },
+      };
+    },
+  };
+  const windowObj = {
+    SimpleGlassPreview: lib,
+    innerHeight: 900,
+    addEventListener(type, fn) { winEvents.set(type, fn); },
+    removeEventListener(type) { winEvents.delete(type); },
+    dispatchEvent() {},
+  };
+  const documentObj = {
+    documentElement: html,
+    head,
+    body,
+    hidden: false,
+    querySelector: (selector) => selector === '#main-content' ? root : null,
+    querySelectorAll: (selector) => selector === '[data-glass]' ? surfaces : [],
+    createElement: (tag) => {
+      const el = new FakeElement(tag.toUpperCase());
+      if (tag === 'script') {
+        Object.defineProperty(el, 'src', {
+          set(value) { this._src = value; },
+          get() { return this._src; },
+        });
+      }
+      return el;
+    },
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  head.append = (node) => {
+    calls.push(['head.append', node.tagName, node.src ?? '']);
+    if (node.tagName === 'SCRIPT') queueMicrotask(() => node.onload?.());
+  };
+  class Observer {
+    constructor(cb) { if (!mutationCb) mutationCb = cb; }
+    observe() {}
+    disconnect() {}
+  }
+  const onPageLoad = (fn) => { pageInit = fn; };
+  const context = {
+    window: windowObj,
+    document: documentObj,
+    navigator: { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15' },
+    location: { href: 'https://example.com/' },
+    URL,
+    Event,
+    Element: FakeElement,
+    matchMedia: () => media,
+    dispatchEvent: () => {},
+    getComputedStyle: (el) => ({ backgroundImage: 'none', visibility: 'visible', borderTopLeftRadius: el._radius ?? '28px' }),
+    requestAnimationFrame: (fn) => { rafQueue.push(fn); return rafQueue.length; },
+    cancelAnimationFrame: () => {},
+    MutationObserver: Observer,
+    ResizeObserver: Observer,
+    onPageLoad,
+    glassBlur,
+    glassEngine,
+    hasStaticGlassBackground,
+    console,
+  };
+  vm.runInNewContext(source, context);
+  pageInit({
+    onWindow: (type, fn) => winEvents.set(type, fn),
+    cleanup: (fn) => { pageCleanup = fn; },
+  });
+  const flush = async () => {
+    for (let i = 0; i < 6; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+      const pending = rafQueue;
+      rafQueue = [];
+      pending.forEach((fn) => fn());
+    }
+  };
+  await flush();
+  return { calls, surfaces, winEvents, flush, mutate: (records) => mutationCb?.(records), cleanup: () => pageCleanup?.() };
+}
+
+test('WebKit glass disables webfont inlining, uses compact maps, and renders directly per panel', async () => {
+  const state = await setup();
+  const captureCall = state.calls.find(([name]) => name === 'createSceneCapture');
+  assert.ok(captureCall);
+  assert.equal(captureCall[2].fontEmbedCSS, '');
+
+  const mapCalls = state.calls.filter(([name]) => name === 'buildNativeMap');
+  assert.equal(mapCalls.length, 2);
+  assert.deepEqual(mapCalls[0].slice(1, 3), [360, 56]);
+  assert.equal(mapCalls[0][6], false);
+  assert.equal(mapCalls[0][7], true);
+
+  const engineCalls = state.calls.filter(([name]) => name === 'createWebGLEngine');
+  assert.equal(engineCalls.length, 2);
+  assert.equal(engineCalls[0][3], true);
+  assert.equal(engineCalls[1][3], true);
+  assert.equal(state.surfaces[0].dataset.webglPresented, 'true');
+  state.cleanup();
+});
+
+test('WebKit glass falls back to shared canvas when direct context creation fails', async () => {
+  const state = await setup({ failDirect: true });
+  const engineCalls = state.calls.filter(([name]) => name === 'createWebGLEngine');
+  assert.equal(engineCalls.length, 4);
+  assert.equal(engineCalls[0][3], true);
+  assert.equal(engineCalls[1][3], false);
+  assert.equal(state.surfaces[0].dataset.webglPresented, 'true');
+  state.cleanup();
+});
+
+test('WebKit glass retains CSS material when map generation fails', async () => {
+  const state = await setup({ failMap: true });
+  assert.equal(state.calls.filter(([name]) => name === 'buildNativeMap').length, 2);
+  assert.equal(state.calls.some(([name]) => name === 'createWebGLEngine'), false);
+  assert.equal(state.surfaces[0].dataset.webglPresented, undefined);
+  state.cleanup();
+});
+
+test('slider transitions and unrelated class toggles do not schedule extra WebGL glass updates', async () => {
+  const state = await setup();
+  state.surfaces[0]._rect = { width: 420, height: 56 };
+  const slider = new FakeElement('SPAN', { classes: ['selection-slider'] });
+  state.winEvents.get('transitionend')({ target: slider });
+  state.mutate([{
+    attributeName: 'class',
+    oldValue: 'primary-nav has-selection-slider',
+    target: new FakeElement('NAV', { classes: ['primary-nav', 'has-selection-slider', 'is-slider-dragging'] }),
+  }]);
+  await state.flush();
+  assert.equal(state.calls.some(([name]) => name === 'engine.update'), false);
+
+  state.winEvents.get('transitionend')({ target: state.surfaces[0] });
+  await state.flush();
+  assert.equal(state.calls.filter(([name]) => name === 'engine.update').length, 1);
+  state.cleanup();
+});

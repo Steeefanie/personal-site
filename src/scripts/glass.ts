@@ -73,6 +73,7 @@ const sync = (refreshExisting = true, openingOnly = false) => {
 };
 
 const schedule = () => {
+  if (!api || disposed) return;
   // Detach hidden/changing surfaces immediately; rebuild geometry after motion settles.
   for (const element of attached) {
     if (!eligible(element)) release(element);
@@ -84,7 +85,32 @@ const schedule = () => {
   timer = window.setTimeout(sync, motion.matches ? 0 : 300);
 };
 
-const observer = new MutationObserver(schedule);
+const GLASS_CLASSES = ['is-hidden', 'is-closing', 'glass-surface--static'];
+const OBSERVE_OPTIONS: MutationObserverInit = {
+  subtree: true,
+  attributes: true,
+  attributeOldValue: true,
+  attributeFilter: ['class', 'hidden', 'open', 'data-panel-open', 'data-open', 'data-resizing', 'data-mode'],
+};
+const hasClassToken = (value: string | null, token: string) =>
+  !!value && value.trim().split(/\s+/).includes(token);
+const isRelevantMutation = (record: MutationRecord) => {
+  if (record.attributeName !== 'class') return true;
+  const target = record.target as { getAttribute?: (name: string) => string | null } | null;
+  if (!target?.getAttribute) return true;
+  const current = target.getAttribute('class');
+  return GLASS_CLASSES.some((token) => hasClassToken(record.oldValue, token) !== hasClassToken(current, token));
+};
+const onMutation = (records?: MutationRecord[]) => {
+  if (!records?.length || records.some(isRelevantMutation)) schedule();
+};
+const observeRoots = () => {
+  for (const root of [chrome, contents, footerLanguage, ...surfaces.filter((element) => element.dataset.glass === 'dialog').map((element) => element.closest?.('dialog') ?? element)]) {
+    if (root) observer.observe(root, OBSERVE_OPTIONS);
+  }
+};
+
+const observer = new MutationObserver(onMutation);
 const resize = new ResizeObserver(schedule);
 const initialize = async () => {
   if (!surfaces.length || solid.matches || glassEngine(navigator.userAgent) !== 'chromium') return;
@@ -100,10 +126,7 @@ const initialize = async () => {
     await loading;
     if (disposed || !window.Hyalite?.supported()) return;
     api = window.Hyalite;
-    for (const root of [chrome, contents, footerLanguage, ...surfaces.filter((element) => element.dataset.glass === 'dialog').map((element) => element.closest?.('dialog') ?? element)]) {
-      if (root) observer.observe(root, { subtree: true, attributes: true,
-        attributeFilter: ['class', 'hidden', 'open', 'data-panel-open', 'data-open', 'data-resizing', 'data-mode'] });
-    }
+    observeRoots();
     surfaces.forEach((element) => resize.observe(element));
     sync();
   } catch { /* CSS material remains fully usable when the enhancement cannot load. */ }
@@ -132,10 +155,7 @@ addEventListener('pageshow', (event) => {
   if (!event.persisted) return;
   disposed = false;
   if (api) {
-    for (const root of [chrome, contents, footerLanguage, ...surfaces.filter((element) => element.dataset.glass === 'dialog').map((element) => element.closest?.('dialog') ?? element)]) {
-      if (root) observer.observe(root, { subtree: true, attributes: true,
-        attributeFilter: ['class', 'hidden', 'open', 'data-panel-open', 'data-open', 'data-resizing', 'data-mode'] });
-    }
+    observeRoots();
     surfaces.forEach((element) => resize.observe(element));
     sync();
   } else void initialize();
@@ -151,11 +171,9 @@ document.addEventListener('astro:page-load', () => {
   contents = document.querySelector<HTMLElement>('[data-article-toc]');
   footerLanguage = document.querySelector<HTMLElement>('[data-footer-language]');
   surfaces = collectSurfaces();
+  if (!api) return;
   observer.disconnect();
-  for (const root of [chrome, contents, footerLanguage, ...surfaces.filter((element) => element.dataset.glass === 'dialog').map((element) => element.closest?.('dialog') ?? element)]) {
-    if (root) observer.observe(root, { subtree: true, attributes: true,
-      attributeFilter: ['class', 'hidden', 'open', 'data-panel-open', 'data-open', 'data-resizing', 'data-mode'] });
-  }
+  observeRoots();
   surfaces.forEach((element) => resize.observe(element));
   schedule();
 });

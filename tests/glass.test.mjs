@@ -55,7 +55,7 @@ async function setup({ userAgent = 'Chrome/145.0', solid = false, supported = tr
   });
   await new Promise(resolve => setImmediate(resolve));
   return { calls, active, attributes, chrome, classes, contents, surfaces, media, document, events,
-    mutate: () => mutation?.(),
+    mutate: (records) => mutation?.(records),
     flush() { const pending = [...timers.values()]; timers.clear(); pending.forEach(fn => fn()); },
   };
 }
@@ -308,4 +308,25 @@ test('wide and narrow contents share the menu material and release while resizin
   assert.equal(state.active.has(state.surfaces[1]), true);
   state.contents.dataset.open = 'false'; state.mutate();
   assert.equal(state.active.has(state.surfaces[1]), false);
+});
+
+test('unrelated class mutations such as slider dragging do not trigger glass refreshes', async () => {
+  const state = await setup();
+  const refreshes = () => state.calls.filter(([call]) => call === 'refresh').length;
+  const before = refreshes();
+  state.mutate([{
+    attributeName: 'class',
+    oldValue: 'primary-nav has-selection-slider',
+    target: { getAttribute: () => 'primary-nav has-selection-slider is-slider-dragging' },
+  }]);
+  state.flush();
+  assert.equal(refreshes(), before);
+
+  state.mutate([{
+    attributeName: 'class',
+    oldValue: 'site-header',
+    target: { getAttribute: () => 'site-header is-hidden' },
+  }]);
+  state.flush();
+  assert.equal(refreshes(), before + 1);
 });

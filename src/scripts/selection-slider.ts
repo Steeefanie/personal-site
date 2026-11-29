@@ -1,29 +1,46 @@
 import { installTouchSlider } from './selection-touch';
 
-interface SliderEntry { group: HTMLElement; slider: HTMLElement; preview?: HTMLElement }
+interface SliderEntry {
+  group: HTMLElement;
+  slider: HTMLElement;
+  preview?: HTMLElement;
+  width?: string;
+  height?: string;
+  transform?: string;
+}
+
 let entries: SliderEntry[] = [];
 let frame = 0;
 const selectedOption = (group: HTMLElement) =>
   group.querySelector<HTMLElement>('[aria-current="page"], [aria-current="location"], [aria-pressed="true"]')
   ?? group.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.closest('label');
-const move = ({ group, slider }: SliderEntry, option: HTMLElement) => {
-  if (!group.getClientRects().length || !option.offsetWidth) return;
-  // offsetWidth/offsetLeft round to integers; preserve subpixels so the end
-  // caps share their centers with the shell. Include the scroller's offset.
-  const bounds = group.getBoundingClientRect();
-  const target = option.getBoundingClientRect();
-  const expansion = parseFloat(getComputedStyle(group).getPropertyValue('--selection-expansion')) || 0;
-  slider.style.width = `${target.width + expansion * 2}px`;
-  slider.style.height = `${target.height + expansion * 2}px`;
-  slider.style.transform = `translate(${target.left - bounds.left - group.clientLeft + group.scrollLeft - expansion}px, ${target.top - bounds.top - group.clientTop + group.scrollTop - expansion}px)`;
-  if (!group.classList.contains('has-selection-slider')) group.classList.add('has-selection-slider');
-};
+
 const sync = () => {
   frame = 0;
-  entries.forEach((entry) => {
-    const target = entry.preview ?? selectedOption(entry.group);
-    if (target) move(entry, target);
-  });
+  const expansion = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--selection-expansion')) || 0;
+  const measurements: Array<{ entry: SliderEntry; width: string; height: string; transform: string }> = [];
+  for (const entry of entries) {
+    const option = entry.preview ?? selectedOption(entry.group);
+    if (!option || !entry.group.getClientRects().length || !option.offsetWidth) continue;
+    // offsetWidth/offsetLeft round to integers; preserve subpixels so the end
+    // caps share their centers with the shell. Include the scroller's offset.
+    const bounds = entry.group.getBoundingClientRect();
+    const target = option.getBoundingClientRect();
+    const x = target.left - bounds.left - entry.group.clientLeft + entry.group.scrollLeft - expansion;
+    const y = target.top - bounds.top - entry.group.clientTop + entry.group.scrollTop - expansion;
+    measurements.push({
+      entry,
+      width: `${target.width + expansion * 2}px`,
+      height: `${target.height + expansion * 2}px`,
+      transform: `translate3d(${x}px, ${y}px, 0)`,
+    });
+  }
+  for (const { entry, width, height, transform } of measurements) {
+    if (entry.width !== width) { entry.slider.style.width = width; entry.width = width; }
+    if (entry.height !== height) { entry.slider.style.height = height; entry.height = height; }
+    if (entry.transform !== transform) { entry.slider.style.transform = transform; entry.transform = transform; }
+    if (!entry.group.classList.contains('has-selection-slider')) entry.group.classList.add('has-selection-slider');
+  }
 };
 const schedule = () => { if (!frame) frame = requestAnimationFrame(sync); };
 const resize = new ResizeObserver(schedule);
@@ -38,6 +55,7 @@ const reconcile = () => {
     const slider = group.querySelector<HTMLElement>(':scope > .selection-slider') ?? document.createElement(group.matches('ol') ? 'li' : 'span');
     slider.className = 'selection-slider';
     slider.setAttribute('aria-hidden', 'true');
+    slider.setAttribute('data-liquid-glass-ignore', '');
     if (!slider.parentElement) group.append(slider);
     const entry: SliderEntry = { group, slider };
     entries.push(entry);
@@ -45,7 +63,11 @@ const reconcile = () => {
     installTouchSlider(group, {
       options: () => [...group.querySelectorAll<HTMLElement>(':scope > .nav-link, :scope > .filter-chip, :scope > [data-view-option], :scope > .language-option, :scope > .mobile-nav-link, :scope > [data-article-toc-link], :scope > label')],
       selected: () => selectedOption(group),
-      preview: (option) => { entry.preview = option; move(entry, option); },
+      preview: (option) => {
+        if (entry.preview === option) return;
+        entry.preview = option;
+        schedule();
+      },
       reset: () => { entry.preview = undefined; schedule(); },
       vertical: group.matches('.menu-choice-group, .toc-choice-group'),
     });
@@ -56,7 +78,7 @@ const reconcile = () => {
       const option = event.target instanceof Element ? event.target.closest<HTMLElement>('.nav-link, .filter-chip, [data-view-option], .language-option, .mobile-nav-link, [data-article-toc-link], .radio-slider-group > label') : null;
       if (!option || option.closest('.has-selection-slider, .toc-choice-group') !== group || entry.preview === option) return;
       entry.preview = option;
-      move(entry, option);
+      schedule();
     });
     group.addEventListener('pointerleave', () => {
       if (group.classList.contains('is-slider-dragging')) return;
