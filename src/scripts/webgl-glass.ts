@@ -5,6 +5,24 @@ const SOLID_QUERY = '(prefers-reduced-transparency: reduce), (forced-colors: act
 const GLASS_CLASSES = ['is-closing', 'is-hidden', 'glass-surface--static'];
 const MAX_DIRECT_CONTEXTS = 6;
 
+// Upstream buildNativeMap(..., compact=true) computes size = clamp(64..512, ceil(max(w, h) * 0.75))
+// and fills quadrants 0..(size >> 1)-1 and mirrored size-1..(size >> 1)+1. When size is odd,
+// the center row and column (size >> 1) stay RGBA(0,0,0,0), creating a crosshair seam.
+// Scale the map's input dimensions proportionally until compact size is even (keeping exact aspect/radius ratios).
+const compactMapSize = (side: number) => Math.max(64, Math.min(512, Math.ceil(side * 0.75)));
+const evenCompactMapDimensions = (width: number, height: number, radius: number) => {
+  const maxSide = Math.max(width, height);
+  if (compactMapSize(maxSide) % 2 === 0) return { width, height, radius };
+  let evenSide = maxSide + 1;
+  while (compactMapSize(evenSide) % 2 !== 0) evenSide += 1;
+  const ratio = evenSide / maxSide;
+  return {
+    width: width >= height ? evenSide : width * ratio,
+    height: height >= width ? evenSide : height * ratio,
+    radius: radius * ratio,
+  };
+};
+
 const hasClassToken = (value: string | null, token: string) =>
   !!value && value.trim().split(/\s+/).includes(token);
 
@@ -195,8 +213,9 @@ onPageLoad((scope) => {
       };
       const options = ({ width, height, radius }: ReturnType<typeof measure>) => {
         const lens = lib.resolveLensOptions('material', { strength: 0.16, bend: 0.7, bendWidth: 0.22 });
+        const mapDims = evenCompactMapDimensions(width, height, radius);
         return {
-          map: lib.buildNativeMap(width, height, radius, 'material', lens, false, true),
+          map: lib.buildNativeMap(mapDims.width, mapDims.height, mapDims.radius, 'material', lens, false, true),
           scale: Math.hypot(width, height) / Math.SQRT2 * lens.strength,
           dispersion: 0.16,
           specular: 0,

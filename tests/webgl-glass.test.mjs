@@ -72,7 +72,7 @@ async function setup({ failDirect = false, failMap = false, solid = false } = {}
   let mutationCb;
   const surfaces = [
     new FakeElement('DIV', { dataset: { glass: 'navigation' }, width: 359.7, height: 55.8 }),
-    new FakeElement('DIV', { dataset: { glass: 'control' }, width: 106.2, height: 56.1 }),
+    new FakeElement('DIV', { dataset: { glass: 'control' }, width: 307.2, height: 56.1 }),
   ];
   const root = new FakeElement('MAIN');
   const html = new FakeElement('HTML');
@@ -195,12 +195,32 @@ test('WebKit glass disables webfont inlining, uses compact maps, and renders dir
   assert.deepEqual(mapCalls[0].slice(1, 3), [360, 56]);
   assert.equal(mapCalls[0][6], false);
   assert.equal(mapCalls[0][7], true);
+  // 307px wide capsule would yield odd compact map size ceil(307 * 0.75) = 231,
+  // leaving center row/col unfilled; dimensions must scale proportionally to an even size (232).
+  const compactSize = (w, h) => Math.max(64, Math.min(512, Math.ceil(Math.max(w, h) * 0.75)));
+  for (const call of mapCalls) {
+    assert.equal(compactSize(call[1], call[2]) % 2, 0);
+  }
+  assert.equal(mapCalls[1][1], 309);
+  assert.ok(Math.abs(mapCalls[1][1] / mapCalls[1][2] - 307 / 56) < 1e-9);
 
   const engineCalls = state.calls.filter(([name]) => name === 'createWebGLEngine');
   assert.equal(engineCalls.length, 2);
   assert.equal(engineCalls[0][3], true);
   assert.equal(engineCalls[1][3], true);
+  assert.equal(engineCalls[1][2].radius, 28);
+  assert.equal(engineCalls[1][2].scale, Math.hypot(307, 56) / Math.SQRT2 * 0.16);
   assert.equal(state.surfaces[0].dataset.webglPresented, 'true');
+  state.cleanup();
+});
+
+test('compact map adjustments keep square surfaces exactly square', async () => {
+  const state = await setup();
+  state.surfaces[0]._rect = { width: 123, height: 123 };
+  state.winEvents.get('transitionend')({ target: state.surfaces[0] });
+  await state.flush();
+  const mapCall = state.calls.findLast(([name]) => name === 'buildNativeMap');
+  assert.deepEqual(mapCall.slice(1, 3), [125, 125]);
   state.cleanup();
 });
 
