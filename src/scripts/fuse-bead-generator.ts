@@ -441,10 +441,13 @@ form?.addEventListener('submit', async (event) => {
   }
 });
 
-addEventListener('beforeunload', () => {
+const releaseResources = () => {
   cancelPreview();
   generationController?.abort();
-  if (sourceUrl) URL.revokeObjectURL(sourceUrl);
-  if (resultUrl) URL.revokeObjectURL(resultUrl);
-});
+  generationController = null;
+  if (sourceUrl) { URL.revokeObjectURL(sourceUrl); sourceUrl = ''; }
+  if (resultUrl) { URL.revokeObjectURL(resultUrl); resultUrl = ''; }
+};
+scope.cleanup(releaseResources);
+addEventListener('beforeunload', releaseResources);
 });

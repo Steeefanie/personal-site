@@ -15,19 +15,19 @@ export const installTouchSlider = (group: HTMLElement, config: TouchSliderOption
     const bounds = group.getBoundingClientRect();
     if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return;
     const options = config.options();
-    const hit = options.find((option) => {
+    let nearest: HTMLElement | undefined;
+    let nearestDistance = Infinity;
+    for (const option of options) {
       const r = option.getBoundingClientRect();
-      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
-    });
-    if (hit) return hit;
-    // Small gaps between options should settle on the nearest choice.
-    return options.reduce<HTMLElement | undefined>((nearest, option) => {
-      const distance = (element: HTMLElement) => {
-        const r = element.getBoundingClientRect();
-        return Math.abs(config.vertical ? y - (r.top + r.bottom) / 2 : x - (r.left + r.right) / 2);
-      };
-      return !nearest || distance(option) < distance(nearest) ? option : nearest;
-    }, undefined);
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return option;
+      // Small gaps between options should settle on the nearest choice.
+      const distance = Math.abs(config.vertical ? y - (r.top + r.bottom) / 2 : x - (r.left + r.right) / 2);
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearest = option;
+      }
+    }
+    return nearest;
   };
   const reset = () => {
     const id = gesture?.id;

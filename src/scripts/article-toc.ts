@@ -44,18 +44,52 @@ if (root && root.dataset.initialized !== 'true') {
     }
   });
 
-  const numberToken = (name: string, fallback: number) => {
-    const value = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
-    return Number.isFinite(value) ? value : fallback;
+  let cachedTokens = {
+    chromeTop: 12,
+    headerHeight: 72,
+    tocEdge: 16,
+    contentWide: 1120,
+    contentReading: 740,
+    reportTocContentWidth: 800,
+    pageGutter: 30,
+  };
+  let brandElement: HTMLElement | null = null;
+  let lastToggleLeft: number | null = null;
+  let lastToggleTop: number | null = null;
+  let linksBySlug = new Map<string, HTMLAnchorElement>();
+  let cachedHeadings: HTMLElement[] = [];
+  let activeLink: HTMLAnchorElement | null = null;
+
+  const refreshTokens = () => {
+    const style = getComputedStyle(document.documentElement);
+    const read = (name: string, fallback: number) => {
+      const value = Number.parseFloat(style.getPropertyValue(name));
+      return Number.isFinite(value) ? value : fallback;
+    };
+    cachedTokens = {
+      chromeTop: read('--chrome-top', 12),
+      headerHeight: read('--header-height', 72),
+      tocEdge: read('--article-toc-edge', 16),
+      contentWide: read('--content-wide', 1120),
+      contentReading: read('--content-reading', 740),
+      reportTocContentWidth: read('--report-toc-content-width', 800),
+      pageGutter: read('--page-gutter', 30),
+    };
+  };
+  const getBrandElement = () => {
+    if (!brandElement?.isConnected) {
+      brandElement = document.querySelector<HTMLElement>('.top-chrome > .site-name');
+    }
+    return brandElement;
   };
   const clamp = (value: number, minimum: number, maximum: number) => Math.min(Math.max(value, minimum), maximum);
   const layoutViewportWidth = () => document.documentElement.clientWidth;
   let previousLayoutWidth = layoutViewportWidth();
-  const panelEdge = () => numberToken('--article-toc-edge', 16);
+  const panelEdge = () => cachedTokens.tocEdge;
   const viewportMaximum = () => Math.max(minWidth, Math.min(maxWidth, layoutViewportWidth() - panelEdge() * 2));
   const preferredWidth = () => manualWidth ?? automaticWidth;
   const headingTopOffset = (headerVisible: boolean) => (
-    (headerVisible ? numberToken('--header-height', 72) + numberToken('--chrome-top', 12) : 0)
+    (headerVisible ? cachedTokens.headerHeight + cachedTokens.chromeTop : 0)
     + (root.dataset.mode === 'overlay' ? panelEdge() + 56 : 24)
   );
 
@@ -108,15 +142,21 @@ if (root && root.dataset.initialized !== 'true') {
 
   const syncControlPosition = () => {
     if (panel?.classList.contains('is-closing')) return;
-    const headerTop = numberToken('--chrome-top', 12) + (numberToken('--header-height', 72) - 56) / 2;
-    const brand = document.querySelector<HTMLElement>('.top-chrome > .site-name')?.getBoundingClientRect();
-    const left = brand?.left ?? Math.max(16, (layoutViewportWidth() - numberToken('--content-wide', 1080)) / 2);
+    const headerTop = cachedTokens.chromeTop + (cachedTokens.headerHeight - 56) / 2;
+    const brand = getBrandElement()?.getBoundingClientRect();
+    const left = brand?.left ?? Math.max(16, (layoutViewportWidth() - cachedTokens.contentWide) / 2);
     const overlay = root.dataset.mode === 'overlay';
     const top = overlay ? headerTop : Math.max(headerTop, (brand?.bottom ?? headerTop + 24) + 24);
-    root.style.setProperty('--toc-toggle-left', `${left}px`);
-    root.style.setProperty('--toc-toggle-top', `${top}px`);
-    root.style.setProperty('--toc-panel-left', `${left}px`);
-    root.style.setProperty('--article-toc-top', `${top + 64}px`);
+    if (left !== lastToggleLeft) {
+      lastToggleLeft = left;
+      root.style.setProperty('--toc-toggle-left', `${left}px`);
+      root.style.setProperty('--toc-panel-left', `${left}px`);
+    }
+    if (top !== lastToggleTop) {
+      lastToggleTop = top;
+      root.style.setProperty('--toc-toggle-top', `${top}px`);
+      root.style.setProperty('--article-toc-top', `${top + 64}px`);
+    }
   };
 
   const clearDocumentTocState = () => {
@@ -137,14 +177,14 @@ if (root && root.dataset.initialized !== 'true') {
       return;
     }
     const readingWidth = isDynamic
-      ? numberToken('--report-toc-content-width', 800)
-      : numberToken('--content-reading', 740);
-    const gutter = numberToken('--page-gutter', 30);
+      ? cachedTokens.reportTocContentWidth
+      : cachedTokens.contentReading;
+    const gutter = cachedTokens.pageGutter;
     const viewportWidth = layoutViewportWidth();
     const originalContentWidth = Math.min(readingWidth, Math.max(0, viewportWidth - gutter * 2));
     const reservedWidth = currentWidth + panelEdge() * 2;
-    const brand = document.querySelector<HTMLElement>('.top-chrome > .site-name')?.getBoundingClientRect();
-    const panelLeft = brand?.left ?? Math.max(panelEdge(), (viewportWidth - numberToken('--content-wide', 1120)) / 2);
+    const brand = getBrandElement()?.getBoundingClientRect();
+    const panelLeft = brand?.left ?? Math.max(panelEdge(), (viewportWidth - cachedTokens.contentWide) / 2);
     const dockedContentLeft = reservedWidth + Math.max(0, (viewportWidth - reservedWidth - originalContentWidth) / 2);
     const actualGap = dockedContentLeft - (panelLeft + currentWidth);
     const canDock = viewportWidth - reservedWidth >= originalContentWidth + gutter * 2 && actualGap >= 24;
@@ -197,21 +237,37 @@ if (root && root.dataset.initialized !== 'true') {
     if (manualWidth === null) applyWidth(automaticWidth);
   };
 
-  const activeLinks = () => [
-    ...root.querySelectorAll<HTMLAnchorElement>('[data-article-toc-link]'),
-  ];
+  const refreshLinkCache = () => {
+    linksBySlug = new Map();
+    activeLink = null;
+    for (const link of root.querySelectorAll<HTMLAnchorElement>('[data-article-toc-link]')) {
+      const slug = link.dataset.slug;
+      if (slug) linksBySlug.set(slug, link);
+      if (link.getAttribute('aria-current') === 'location') activeLink = link;
+    }
+  };
 
-  const contentHeadings = () => (
-    isDynamic
+  const refreshHeadingCache = () => {
+    cachedHeadings = isDynamic
       ? [...document.querySelectorAll<HTMLElement>('[data-report-toc-heading]')].filter((el) => el.getClientRects().length > 0)
-      : [...document.querySelectorAll<HTMLElement>('.prose :is(h2, h3)')]
-  );
+      : [...document.querySelectorAll<HTMLElement>('.prose :is(h2, h3)')];
+  };
+
+  const setActiveLink = (next: HTMLAnchorElement | null) => {
+    if (next === activeLink) return;
+    activeLink?.removeAttribute('aria-current');
+    if (next) next.setAttribute('aria-current', 'location');
+    activeLink = next;
+  };
 
   const updateActiveHeading = () => {
     scrollFrame = 0;
     if (root.hidden) return;
     syncControlPosition();
-    const headings = contentHeadings();
+    if (cachedHeadings.length === 0 || !cachedHeadings[0].isConnected) {
+      refreshHeadingCache();
+    }
+    const headings = cachedHeadings;
     if (headings.length === 0) return;
     const headerHidden = document.querySelector('.site-header')?.classList.contains('is-hidden') ?? false;
     const threshold = headingTopOffset(!headerHidden);
@@ -219,15 +275,22 @@ if (root && root.dataset.initialized !== 'true') {
       && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
     let active = atPageEnd ? headings[headings.length - 1] : headings[0];
     if (!atPageEnd) {
-      for (const heading of headings) {
-        if (heading.getBoundingClientRect().top > threshold + 1) break;
-        active = heading;
+      let low = 0;
+      let high = headings.length - 1;
+      let activeIndex = 0;
+      const limit = threshold + 1;
+      while (low <= high) {
+        const mid = (low + high) >>> 1;
+        if (headings[mid].getBoundingClientRect().top <= limit) {
+          activeIndex = mid;
+          low = mid + 1;
+        } else {
+          high = mid - 1;
+        }
       }
+      active = headings[activeIndex];
     }
-    activeLinks().forEach((link) => {
-      if (link.dataset.slug === active.id) link.setAttribute('aria-current', 'location');
-      else link.removeAttribute('aria-current');
-    });
+    setActiveLink(linksBySlug.get(active.id) ?? null);
   };
 
   const queueActiveHeadingUpdate = () => {
@@ -264,7 +327,7 @@ if (root && root.dataset.initialized !== 'true') {
       requestAnimationFrame(() => {
         if (!open) return;
         updateActiveHeading();
-        const current = activeLinks().find((link) => link.getAttribute('aria-current') === 'location');
+        const current = activeLink;
         if (!current) return;
         if (panelNav) {
           const bounds = panelNav.getBoundingClientRect();
@@ -337,10 +400,7 @@ if (root && root.dataset.initialized !== 'true') {
       window.dispatchEvent(new CustomEvent('site:toc-jump', { detail: { scrollY: nextScrollY } }));
     }
     window.scrollTo({ top: nextScrollY, behavior: 'instant' });
-    activeLinks().forEach((item) => {
-      if (item === link) item.setAttribute('aria-current', 'location');
-      else item.removeAttribute('aria-current');
-    });
+    setActiveLink(link);
   });
 
   resizer?.addEventListener('pointerdown', (event) => {
@@ -390,6 +450,7 @@ if (root && root.dataset.initialized !== 'true') {
     queueActiveHeadingUpdate();
   }, { passive: true });
   addEventListener('resize', () => {
+    refreshTokens();
     const nextLayoutWidth = layoutViewportWidth();
     if (nextLayoutWidth !== previousLayoutWidth) {
       previousLayoutWidth = nextLayoutWidth;
@@ -417,6 +478,9 @@ if (root && root.dataset.initialized !== 'true') {
     const list = root.querySelector<HTMLElement>('[data-article-toc-list]');
     if (list) observer.observe(list);
   }
+  refreshTokens();
+  refreshLinkCache();
+  refreshHeadingCache();
   manualWidth = readStoredWidth();
   syncResetControl();
   syncLabels();
@@ -425,6 +489,7 @@ if (root && root.dataset.initialized !== 'true') {
   updateActiveHeading();
   void Promise.resolve(document.fonts?.ready).then(() => {
     if (!root.isConnected) return;
+    refreshTokens();
     if (manualWidth === null) refreshAutomaticWidth();
     else syncPanelHeight();
     updateLayoutMode();
@@ -432,6 +497,9 @@ if (root && root.dataset.initialized !== 'true') {
     initializing = false;
   });
   const refreshMeasurements = () => {
+    refreshTokens();
+    refreshLinkCache();
+    refreshHeadingCache();
     if (root.hidden) {
       updateLayoutMode();
       return;
@@ -446,6 +514,8 @@ if (root && root.dataset.initialized !== 'true') {
       const items = detail?.items ?? [];
       if (!detail?.visible || items.length < 2) {
         root.hidden = true;
+        activeLink = null;
+        cachedHeadings = [];
         updateLayoutMode();
         return;
       }

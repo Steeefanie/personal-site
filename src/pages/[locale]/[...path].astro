@@ -53,34 +53,39 @@ export async function getStaticPaths() {
       }
     : undefined;
 
+  const recipesByCategory = new Map<string, LocalizedGroup<CollectionEntry<'recipes'>>[]>();
+  for (const recipe of recipes) {
+    const category = recipe.locales['zh-CN'].data.category;
+    const bucket = recipesByCategory.get(category);
+    if (bucket) bucket.push(recipe);
+    else recipesByCategory.set(category, [recipe]);
+  }
+  const recipeCategoryAdjacent = new Map<string, { previous?: Adjacent; next?: Adjacent }>();
+  for (const bucket of recipesByCategory.values()) {
+    bucket.forEach((recipe, index) => {
+      recipeCategoryAdjacent.set(recipe.slug, {
+        previous: adjacentFor(bucket[index - 1]),
+        next: adjacentFor(bucket[index + 1]),
+      });
+    });
+  }
+
   const detailRoutes = <T extends SupportedEntry>(
     localeParam: string,
     locale: Locale,
     section: 'blog' | 'projects' | 'recipes',
     groups: LocalizedGroup<T>[],
-  ) => groups.map((group, index) => {
-    const category = section === 'recipes'
-      ? recipes.find((candidate) => candidate.slug === group.slug)?.locales['zh-CN'].data.category
-      : undefined;
-    const categoryGroups = category
-      ? recipes.filter((candidate) => candidate.locales['zh-CN'].data.category === category)
-      : [];
-    const categoryIndex = categoryGroups.findIndex((candidate) => candidate.slug === group.slug);
-    return {
-      params: { locale: localeParam, path: `${section}/${group.slug}` },
-      props: {
-        page: `${section}-detail`,
-        locale,
-        entries: group.locales,
-        previous: adjacentFor(groups[index - 1]),
-        next: adjacentFor(groups[index + 1]),
-        categoryAdjacent: section === 'recipes' ? {
-          previous: adjacentFor(categoryGroups[categoryIndex - 1]),
-          next: adjacentFor(categoryGroups[categoryIndex + 1]),
-        } : undefined,
-      },
-    };
-  });
+  ) => groups.map((group, index) => ({
+    params: { locale: localeParam, path: `${section}/${group.slug}` },
+    props: {
+      page: `${section}-detail`,
+      locale,
+      entries: group.locales,
+      previous: adjacentFor(groups[index - 1]),
+      next: adjacentFor(groups[index + 1]),
+      categoryAdjacent: section === 'recipes' ? recipeCategoryAdjacent.get(group.slug) : undefined,
+    },
+  }));
 
   return Object.entries(routeLocaleParams).flatMap(([localeParam, locale]) => [
     { params: { locale: localeParam, path: undefined }, props: { page: 'home', locale } },

@@ -41,12 +41,13 @@ async function setup(fetchResult, { decodeFails = false } = {}) {
     set src(value) { this.url = value; queueMicrotask(() => this.onload?.()); }
     decode() { return decodeFails ? Promise.reject(new Error('Cannot decode result')) : Promise.resolve(); }
   }
+  const cleanups = [];
   vm.runInNewContext(source, {
     document: {
       documentElement: { dataset: { language: 'zh-CN' } },
       querySelector: selector => elements[selector.slice(6, -1)],
     },
-    onPageLoad: initialize => initialize({ onWindow() {} }),
+    onPageLoad: initialize => initialize({ onWindow() {}, cleanup: fn => cleanups.push(fn) }),
     isHeifFile: () => false,
     visibleContentSize: () => ({ width: 1600, height: 1600 }),
     Image: Probe, AbortController, FormData, File, Error, Date, queueMicrotask,
@@ -56,7 +57,11 @@ async function setup(fetchResult, { decodeFails = false } = {}) {
   });
   elements['file-input'].fire('change');
   await new Promise(resolve => setImmediate(resolve));
-  return { elements, side, mode, revoked, submit: () => elements['generator-form'].fire('submit') };
+  return {
+    elements, side, mode, revoked,
+    submit: () => elements['generator-form'].fire('submit'),
+    leave: () => cleanups.forEach(fn => fn()),
+  };
 }
 
 test('server failures remain visible after loading ends, and retry restores the button', async () => {
@@ -96,4 +101,6 @@ test('a decoded result keeps the download and pattern metadata visible', async (
   assert.equal(state.elements['download-button'].hidden, false);
   assert.equal(state.elements['result-meta'].hidden, false);
   assert.equal(state.elements['result-count'].textContent, '3');
+  state.leave();
+  assert.deepEqual(state.revoked, ['blob:test-1', 'blob:test-2']);
 });

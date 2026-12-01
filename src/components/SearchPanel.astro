@@ -54,7 +54,12 @@ const scopes = [
 </section>
 
 <script>
-  import { fuzzySearchScore, normalizeSearchText } from '../lib/search-normalization';
+  import {
+    fuzzySearchWordScore,
+    indexSearchWords,
+    normalizeSearchText,
+    parseFuzzyQuery,
+  } from '../lib/search-normalization';
 
   type Locale = 'zh-CN' | 'zh-TW' | 'en';
   type Section = 'blog' | 'projects' | 'recipes';
@@ -65,6 +70,17 @@ const scopes = [
     urls: Record<Locale, string>;
     publishDate: string;
     locales: Record<Locale, { title: string; description: string; keywords: string[] }>;
+  }
+  interface IndexedTranslation {
+    title: string;
+    description: string;
+    keywords: string;
+    words: Map<string, number>;
+  }
+  interface IndexedSearchRecord {
+    record: SearchRecord;
+    publishTime: number;
+    translations: IndexedTranslation[];
   }
 
   const panel = document.querySelector<HTMLElement>('[data-panel="search"]');
@@ -82,7 +98,8 @@ const scopes = [
   const defaultScope: SearchScope = scopeCandidate === 'blog' || scopeCandidate === 'projects' || scopeCandidate === 'recipes'
     ? scopeCandidate
     : 'all';
-  let index: SearchRecord[] | null = null;
+  let index: IndexedSearchRecord[] | null = null;
+  let indexPromise: Promise<IndexedSearchRecord[]> | null = null;
   let scope: SearchScope = defaultScope;
   let activeIndex = -1;
   let searchRevision = 0;
@@ -107,17 +124,40 @@ const scopes = [
   };
   const normalize = normalizeSearchText;
 
-  const loadIndex = async () => {
+  const loadIndex = async (): Promise<IndexedSearchRecord[]> => {
     if (index) return index;
-    try {
-      const response = await fetch('/search-index.json');
-      if (!response.ok) throw new Error(`Search index request failed: ${response.status}`);
-      index = await response.json() as SearchRecord[];
-    } catch (error) {
-      console.error(error);
-      index = [];
+    if (!indexPromise) {
+      indexPromise = fetch('/search-index.json')
+        .then(async (response) => {
+          if (!response.ok) throw new Error(`Search index request failed: ${response.status}`);
+          const records = await response.json() as SearchRecord[];
+          index = records.map((record) => {
+            const publishTime = Date.parse(record.publishDate);
+            return {
+              record,
+              publishTime: Number.isFinite(publishTime) ? publishTime : 0,
+              translations: Object.values(record.locales).map((translation) => {
+                const title = normalize(translation.title);
+                const description = normalize(translation.description);
+                const keywords = normalize(translation.keywords.join(' '));
+                return {
+                  title,
+                  description,
+                  keywords,
+                  words: indexSearchWords([title, description, keywords]),
+                };
+              }),
+            };
+          });
+          return index;
+        })
+        .catch((error) => {
+          console.error(error);
+          indexPromise = null;
+          return [];
+        });
     }
-    return index;
+    return indexPromise;
   };
 
   const setActive = (next: number) => {
@@ -148,29 +188,49 @@ const scopes = [
     const records = await loadIndex();
     if (revision !== searchRevision) return;
     const locale = getLocale();
-    const matches = records
-      .filter((record) => scope === 'all' || record.section === scope)
-      .map((record) => {
-        const value = record.locales[locale];
-        const translations = Object.values(record.locales).map((translation) => [
-          normalize(translation.title), normalize(translation.description), normalize(translation.keywords.join(' ')),
-        ]);
-        const exactScore = Math.max(...translations.map(([title, description, keywords]) => {
-          let score = 0;
-          if (title.includes(query)) score += 30 + (title.startsWith(query) ? 8 : 0);
-          if (description.includes(query)) score += 10;
-          if (keywords.includes(query)) score += 3;
-          return score;
-        }));
-        const fuzzy = exactScore === 0;
-        const score = exactScore || Math.max(...translations.map((fields) => fuzzySearchScore(query, fields)));
-        return { record, value, score, fuzzy };
-      })
-      .filter((item) => item.score > 0)
-      .sort((a, b) => Number(a.fuzzy) - Number(b.fuzzy) || b.score - a.score
-        || Date.parse(b.record.publishDate) - Date.parse(a.record.publishDate));
+    const fuzzyTerms = parseFuzzyQuery(query);
+    const matches: Array<{
+      record: SearchRecord;
+      publishTime: number;
+      value: SearchRecord['locales'][Locale];
+      score: number;
+      fuzzy: boolean;
+    }> = [];
+
+    for (const entry of records) {
+      if (scope !== 'all' && entry.record.section !== scope) continue;
+      let exactScore = 0;
+      for (const translation of entry.translations) {
+        let score = 0;
+        if (translation.title.includes(query)) score += 30 + (translation.title.startsWith(query) ? 8 : 0);
+        if (translation.description.includes(query)) score += 10;
+        if (translation.keywords.includes(query)) score += 3;
+        if (score > exactScore) exactScore = score;
+      }
+      const fuzzy = exactScore === 0;
+      let score = exactScore;
+      if (fuzzy && fuzzyTerms) {
+        for (const translation of entry.translations) {
+          const candidate = fuzzySearchWordScore(fuzzyTerms, translation.words);
+          if (candidate > score) score = candidate;
+        }
+      }
+      if (score > 0) {
+        matches.push({
+          record: entry.record,
+          publishTime: entry.publishTime,
+          value: entry.record.locales[locale],
+          score,
+          fuzzy,
+        });
+      }
+    }
+
+    matches.sort((a, b) => Number(a.fuzzy) - Number(b.fuzzy) || b.score - a.score
+      || b.publishTime - a.publishTime);
 
     status.textContent = matches.length ? messages.count[locale](matches.length) : messages.none[locale];
+    const fragment = document.createDocumentFragment();
     matches.forEach(({ record, value, fuzzy }, index) => {
       const item = document.createElement('li');
       const link = document.createElement('a');
@@ -189,8 +249,9 @@ const scopes = [
       description.textContent = value.description;
       link.append(sectionLabel, title, description);
       item.append(link);
-      results.append(item);
+      fragment.append(item);
     });
+    results.append(fragment);
   };
 
   input?.addEventListener('input', () => { void renderResults(); });

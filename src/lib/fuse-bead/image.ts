@@ -15,30 +15,61 @@ export const visibleContentSize = (
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext('2d', { willReadFrequently: true });
-  if (!context) return { width: sourceWidth, height: sourceHeight };
+  if (!context) {
+    canvas.width = 0;
+    canvas.height = 0;
+    return { width: sourceWidth, height: sourceHeight };
+  }
 
   context.drawImage(source, 0, 0, width, height);
   const pixels = context.getImageData(0, 0, width, height).data;
-  let minX = width;
-  let minY = height;
-  let maxX = -1;
-  let maxY = -1;
-  let hasTransparency = false;
+  canvas.width = 0;
+  canvas.height = 0;
 
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const alpha = pixels[(y * width + x) * 4 + 3];
-      if (alpha < 255) hasTransparency = true;
-      if (alpha > 1) {
-        minX = Math.min(minX, x);
-        minY = Math.min(minY, y);
-        maxX = Math.max(maxX, x);
-        maxY = Math.max(maxY, y);
-      }
+  let minY = -1;
+  for (let y = 0; y < height && minY < 0; y += 1) {
+    const rowStart = y * width * 4 + 3;
+    const rowEnd = rowStart + width * 4;
+    for (let index = rowStart; index < rowEnd; index += 4) {
+      if (pixels[index] > 1) { minY = y; break; }
     }
   }
+  if (minY < 0) return { width: sourceWidth, height: sourceHeight };
 
-  if (!hasTransparency || maxX < minX || maxY < minY) {
+  let maxY = minY;
+  for (let y = height - 1; y > minY; y -= 1) {
+    const rowStart = y * width * 4 + 3;
+    const rowEnd = rowStart + width * 4;
+    let found = false;
+    for (let index = rowStart; index < rowEnd; index += 4) {
+      if (pixels[index] > 1) { found = true; break; }
+    }
+    if (found) { maxY = y; break; }
+  }
+
+  const rowStride = width * 4;
+  let minX = -1;
+  for (let x = 0; x < width && minX < 0; x += 1) {
+    const colStart = minY * rowStride + x * 4 + 3;
+    const colEnd = maxY * rowStride + x * 4 + 3;
+    for (let index = colStart; index <= colEnd; index += rowStride) {
+      if (pixels[index] > 1) { minX = x; break; }
+    }
+  }
+  if (minX < 0) return { width: sourceWidth, height: sourceHeight };
+
+  let maxX = minX;
+  for (let x = width - 1; x > minX; x -= 1) {
+    const colStart = minY * rowStride + x * 4 + 3;
+    const colEnd = maxY * rowStride + x * 4 + 3;
+    let found = false;
+    for (let index = colStart; index <= colEnd; index += rowStride) {
+      if (pixels[index] > 1) { found = true; break; }
+    }
+    if (found) { maxX = x; break; }
+  }
+
+  if (minX === 0 && maxX === width - 1 && minY === 0 && maxY === height - 1) {
     return { width: sourceWidth, height: sourceHeight };
   }
   return { width: maxX - minX + 1, height: maxY - minY + 1 };
