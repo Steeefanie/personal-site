@@ -10,13 +10,14 @@ interface TocHeading {
 }
 
 interface Props {
-  headings: TocHeading[];
+  headings?: TocHeading[];
   locale: Locale;
+  dynamic?: boolean;
 }
 
-const { headings, locale } = Astro.props;
+const { headings = [], locale, dynamic = false } = Astro.props;
 const visibleHeadings = headings.filter(({ depth }) => depth === 2 || depth === 3);
-const shouldRender = visibleHeadings.length >= 3;
+const shouldRender = dynamic || visibleHeadings.length >= 3;
 const labels = {
   title: text('目录', '目錄', 'Contents'),
   open: text('打开目录', '開啟目錄', 'Open contents'),
@@ -27,7 +28,16 @@ const labels = {
 ---
 
 {shouldRender && (
-  <div class="article-toc" data-article-toc data-open="false" data-mode="overlay" data-toc-motion="initial" data-liquid-glass-ignore>
+  <div
+    class="article-toc"
+    data-article-toc
+    data-toc-dynamic={dynamic ? 'true' : undefined}
+    data-open="false"
+    data-mode="overlay"
+    data-toc-motion="initial"
+    data-liquid-glass-ignore
+    hidden={dynamic}
+  >
     <button
       class="article-toc-toggle"
       type="button"

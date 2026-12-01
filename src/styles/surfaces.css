@@ -107,10 +107,10 @@
 
   /* Shared shell, without touching question data, charts or PDF rendering. */
   .fe-page .fe-app[data-stage='intro'] { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
-  .fe-page .fe-app button { border-radius: 999px; }
+  .fe-page .fe-app button:not(.fe-score-row, .st-butterfly-row, .report-signal-chip) { border-radius: 999px; }
   .fe-page .fe-primary { color: var(--button-text); }
   .fe-page .fe-secondary { background: var(--surface); box-shadow: 0 2px 6px rgb(0 0 0 / .035); }
-  .fe-page .fe-app button:not(:disabled):hover:where(:root:not([data-input-modality='touch']) *) { filter: brightness(.96); }
+  .fe-page .fe-app button:not(:disabled, .fe-score-row, .st-butterfly-row, .report-signal-chip):hover:where(:root:not([data-input-modality='touch']) *) { filter: brightness(.96); }
   .fe-page .fe-options label > span { border-radius: 16px; background: var(--surface-soft); }
   .fe-page .fe-options input:checked + span { background: var(--brand-soft); }
   .fe-page .fe-app progress { height: 6px; border-radius: 999px; }
@@ -131,14 +131,23 @@
   /* Body tint only. Refraction/edge lighting and the selection slider are separate layers. */
   :root {
     --glass-tint: rgb(255 255 255 / .13);
+    --glass-frost: rgb(255 255 255 / .62);
     --selection-expansion: 0px;
     --glass-selection-shadow: inset 0 1px 1px rgb(255 255 255 / .8), 0 1px 3px rgb(0 0 0 / .08);
   }
   :root[data-theme='dark'] {
     --glass-tint: rgb(32 32 32 / .55);
+    --glass-frost: rgb(32 32 32 / .55);
     --glass-selection-bg: rgb(0 0 0 / .38);
     --glass-selection-shadow: inset 0 1px 1px rgb(255 255 255 / .12), 0 1px 3px rgb(0 0 0 / .08);
     --selection-expansion: 1px;
+  }
+  #main-content {
+    position: relative;
+  }
+  .article-toc-page {
+    position: relative;
+    z-index: 1;
   }
   /* Docked TOC sits over non-scrolling side margin as a static Category-4 glass control;
      overlay TOC floats over prose and keeps refractive Category-1 glass + overlay elevation. */
@@ -222,7 +231,7 @@
     width: 100%;
     height: 100%;
     border: 0;
-    background: var(--glass-tint);
+    background: var(--glass-fill, var(--glass-tint));
     -webkit-backdrop-filter: var(--hyalite, blur(var(--glass-blur, 2px)));
     backdrop-filter: var(--hyalite, blur(var(--glass-blur, 2px)));
     box-shadow: var(--hyalite-edge, var(--glass-selection-shadow));
@@ -297,7 +306,7 @@
     .pagination-ellipsis { min-width: 16px; }
   }
   @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-    :root, :root[data-theme='dark'] { --glass-bg: var(--surface); --lens-bg: var(--surface); --glass-border: var(--border); }
+    :root, :root[data-theme='dark'] { --glass-bg: var(--surface); --glass-frost: var(--surface); --lens-bg: var(--surface); --glass-border: var(--border); }
     .glass-surface, .top-chrome-surface, .header-panel, .article-toc .article-toc-panel, .fe-clear-dialog { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
   }
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {

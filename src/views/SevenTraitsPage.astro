@@ -1,5 +1,7 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import AmbientGlowStage from '../components/AmbientGlowStage.astro';
+import ArticleToc from '../components/ArticleToc.astro';
 import GlassArrowButton from '../components/GlassArrowButton.astro';
 import LocalizedText from '../components/LocalizedText.astro';
 import { text, type Locale } from '../lib/i18n';
@@ -14,10 +16,28 @@ const titles = text('七宗罪 × 七美德', '七宗罪 × 七美德', 'Seven s
 const descriptions = text('通过 56 道题探索十四种行为倾向，提交后生成个人探索报告。', '透過 56 道題探索十四種行為傾向，提交後產生個人探索報告。', 'Explore fourteen tendencies through 56 questions. Original Chinese questionnaire, with an AI report after submission.');
 ---
 <BaseLayout activeNav="home" titles={titles} descriptions={descriptions} locale={locale}>
+  <AmbientGlowStage variant="st" />
+  <ArticleToc dynamic locale={locale} />
+  <div class="article-toc-page" data-article-toc-page>
   <div class="site-shell fe-page st-page">
     {locale !== 'zh-CN' && <p class="fe-language-note st-note-language"><LocalizedText value={text('本测评使用原版简体中文题库。', '本測評使用原版簡體中文題庫及報告，以保留原始題意。', 'This questionnaire and its report use the original Simplified Chinese text.')} /></p>}
     <div class="fe-app st-app" data-st-app data-stage="intro" lang="zh-CN">
-      <header class="fe-header st-header"><h1><span class="st-brand-title" data-st-title aria-label="七宗罪与七美德">七宗罪<span class="st-title-logo"><SevenTraitsIcon size={54} /></span>七美德</span><a href="#test-home" data-st-home hidden>七宗罪 × 七美德</a></h1><p class="fe-subtitle st-subtitle">56 道题，探索你的七宗罪与七美德倾向。</p></header>
+      <header class="fe-header st-header">
+        <h1>
+          <span class="st-brand-title" data-st-title aria-label="七宗罪与七美德">七宗罪<span class="st-title-logo"><SevenTraitsIcon size={54} /></span>七美德</span>
+          <a href="#test-home" class="report-back-link" data-st-home hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18 9 12l6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <span>七宗罪 × 七美德</span>
+          </a>
+        </h1>
+        <div class="fe-header-actions" data-st-result-actions hidden>
+          <button type="button" class="fe-primary st-primary report-save-button" data-st-pdf>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <span data-st-pdf-label>保存报告</span>
+          </button>
+        </div>
+        <p class="fe-subtitle st-subtitle">56 道题，探索你的七宗罪与七美德倾向。</p>
+      </header>
       <section id="test-home" data-st-intro aria-label="测试介绍">
         <div class="fe-start-block st-start-block"><div class="fe-intro-actions st-intro-actions"><button type="button" class="fe-secondary" data-st-clear hidden>清除数据</button><button type="button" class="fe-primary st-primary" data-st-start>开始测试</button></div><p class="fe-small st-resume" data-st-resume hidden></p></div>
         <details class="fe-about st-about" open><summary>测试说明</summary><p>按过去一两年的通常状态作答，没有标准答案，不必选择你认为“应该成为”的样子。<br />进度自动保存在当前浏览器，提交后本次作答将被发送至 DeepSeek，本服务器不保存数据。<br />仅供娱乐与自我探索，非标准化心理测验，不用于诊断。</p></details>
@@ -34,11 +54,37 @@ const descriptions = text('通过 56 道题探索十四种行为倾向，提交�
         </form>
       </section>
       <section class="fe-submission st-submission" data-st-submission hidden aria-label="生成报告" aria-busy="false"><div class="fe-spinner questionnaire-spinner st-spinner" data-st-spinner aria-hidden="true"></div><h2 tabindex="-1" data-st-submission-title>正在生成报告</h2><p class="fe-small st-note" role="status" data-st-submission-status>正在逐题分析你的回答，请稍候。</p><div class="fe-submission-actions"><button type="button" class="fe-secondary" data-st-submission-home hidden>返回测试主页</button><button type="button" class="fe-primary st-primary" data-st-retry hidden>重试</button></div></section>
-      <section class="fe-report" data-st-report hidden aria-label="探索报告"><div class="fe-report-toolbar st-toolbar"><span>测试结果</span><div><button type="button" class="fe-primary st-primary" data-st-pdf>保存报告</button></div></div><p class="fe-small st-note" role="status" data-st-export-status hidden></p><div data-st-result></div><div class="fe-answer-section st-answer-section"><details class="fe-answer-details st-answer-review"><summary>查看全部作答</summary><ol data-st-answer-review></ol></details><button type="button" class="fe-text-button fe-answer-clear st-link st-answer-clear" data-st-clear hidden>清除数据</button></div></section>
+      <section class="fe-report" data-st-report hidden aria-label="探索报告">
+        <p class="fe-small st-note fe-export-status" role="status" data-st-export-status hidden></p>
+        <div data-st-result></div>
+        <div class="fe-answer-section st-answer-section report-footer">
+          <details class="fe-answer-details st-answer-review report-accordion">
+            <summary>
+              <span class="report-accordion-title">查看全部作答</span>
+              <span class="report-accordion-meta">56 题</span>
+              <svg class="report-accordion-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </summary>
+            <div class="report-accordion-body">
+              <ol class="st-answer-list" data-st-answer-review></ol>
+            </div>
+          </details>
+          <div class="report-footer-actions">
+            <button type="button" class="fe-primary st-primary report-save-button" data-st-pdf>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              <span data-st-pdf-label>保存报告</span>
+            </button>
+            <div class="report-footer-secondary">
+              <button type="button" class="fe-text-button report-footer-home" data-st-return-home>返回测试主页</button>
+              <button type="button" class="fe-text-button fe-answer-clear st-link st-answer-clear" data-st-clear hidden>清除数据</button>
+            </div>
+          </div>
+        </div>
+      </section>
       <p class="fe-storage-status fe-small" role="status" data-st-storage hidden></p>
       <noscript><p>请启用 JavaScript 以答题和计算报告。</p></noscript>
       <dialog class="fe-clear-dialog confirmation-dialog glass-surface glass-surface--panel" data-glass="dialog" data-st-dialog aria-labelledby="st-clear-title" aria-describedby="st-clear-description"><h2 id="st-clear-title">清除数据？</h2><p id="st-clear-description">将删除当前浏览器中的答案和进度，清除后无法恢复。</p><div class="fe-actions st-actions"><button type="button" class="fe-secondary glass-button" data-st-cancel autofocus>取消</button><button type="button" class="fe-primary glass-button st-primary" data-st-confirm>清除数据</button></div></dialog>
     </div>
+  </div>
   </div>
 </BaseLayout>
 <script>

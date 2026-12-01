@@ -80,6 +80,18 @@ function initialize(app: HTMLElement) {
     updateClearButtons();
   }
 
+  function syncReportToc(visible: boolean) {
+    if (!visible) {
+      window.dispatchEvent(new CustomEvent('site:toc-sync', { detail: { visible: false } }));
+      return;
+    }
+    const items = [...app.querySelectorAll<HTMLElement>('[data-report-toc-heading]')]
+      .filter((el) => el.id)
+      .map((el) => ({ slug: el.id, text: el.dataset.tocLabel || el.textContent?.trim() || '', depth: Number(el.dataset.tocDepth ?? 2) }))
+      .filter((item) => item.text);
+    window.dispatchEvent(new CustomEvent('site:toc-sync', { detail: { visible: items.length >= 2, items } }));
+  }
+
   function show(stage: 'intro' | 'quiz' | 'result' | 'submission') {
     app.dataset.stage = stage;
     intro.hidden = stage !== 'intro';
@@ -87,8 +99,12 @@ function initialize(app: HTMLElement) {
     report.hidden = stage !== 'result';
     submission.hidden = stage !== 'submission';
     find('[data-st-home]').hidden = stage !== 'result';
+    find('[data-st-result-actions]').hidden = stage !== 'result';
     find('[data-st-title]').hidden = stage === 'result';
+    const ambient = document.querySelector<HTMLElement>('[data-report-ambient]');
+    if (ambient) ambient.hidden = stage !== 'result';
     updateClearButtons();
+    syncReportToc(stage === 'result');
     if (stage === 'intro') {
       find('[data-st-start]').textContent = submitted ? (aiControls.getReport() ? '查看测试结果' : '继续生成报告') : count() ? '继续测试' : '开始测试';
       const resume = find('[data-st-resume]');
@@ -213,11 +229,15 @@ function initialize(app: HTMLElement) {
   });
   find('[data-st-previous]').addEventListener('click', () => { if (!submitted && page > 0) { page--; save(); showPage(); } });
   find('[data-st-pause]').addEventListener('click', returnHome);
-  find('[data-st-pdf]').addEventListener('click', async () => {
-    const button = find<HTMLButtonElement>('[data-st-pdf]');
+  app.querySelectorAll<HTMLButtonElement>('[data-st-return-home]').forEach((button) => button.addEventListener('click', returnHome));
+  const pdfButtons = [...app.querySelectorAll<HTMLButtonElement>('[data-st-pdf]')];
+  const exportPdf = async () => {
     const exportStatus = find('[data-st-export-status]');
-    button.disabled = true;
-    button.textContent = '正在生成…';
+    pdfButtons.forEach((button) => {
+      button.disabled = true;
+      const label = button.querySelector('[data-st-pdf-label]');
+      if (label) label.textContent = '正在生成…'; else button.textContent = '正在生成…';
+    });
     exportStatus.hidden = true;
     try {
       const snapshot = [...answers];
@@ -232,10 +252,14 @@ function initialize(app: HTMLElement) {
       exportStatus.textContent = error instanceof Error ? error.message : '报告生成失败，请重试。';
       exportStatus.hidden = false;
     } finally {
-      button.disabled = false;
-      button.textContent = '保存报告';
+      pdfButtons.forEach((button) => {
+        button.disabled = false;
+        const label = button.querySelector('[data-st-pdf-label]');
+        if (label) label.textContent = '保存报告'; else button.textContent = '保存报告';
+      });
     }
-  });
+  };
+  pdfButtons.forEach((button) => button.addEventListener('click', () => void exportPdf()));
   app.querySelectorAll('[data-st-clear]').forEach((button) => button.addEventListener('click', () => dialog.showModal()));
   find('[data-st-cancel]').addEventListener('click', () => dialog.close());
   find('[data-st-confirm]').addEventListener('click', () => {
@@ -281,14 +305,16 @@ function initialize(app: HTMLElement) {
     review.replaceChildren();
     questions.forEach((question) => {
       const item = node('li'), content = node('div', undefined, 'fe-review-content');
-      content.append(node('span', question.text));
-      const response = node('span', undefined, 'fe-review-response');
-      response.append(node('span', '→', 'fe-review-arrow'), node('span', `${answers[question.id - 1]} 分`));
-      content.append(response); item.append(node('span', `${question.id}.`, 'fe-review-number'), content); review.append(item);
+      content.append(node('span', question.text, 'fe-review-text'));
+      const score = node('span', `${answers[question.id - 1]} 分`, 'report-score-pill');
+      content.append(score);
+      item.append(node('span', String(question.id).padStart(2, '0'), 'fe-review-number'), content);
+      review.append(item);
     });
     show('result');
+    requestAnimationFrame(() => window.dispatchEvent(new Event('site:slider-refresh')));
     heading.focus({ preventScroll: true });
-    app.scrollIntoView({ block: 'start', behavior: 'instant' });
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }
 }
 });

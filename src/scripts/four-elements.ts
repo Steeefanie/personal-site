@@ -80,6 +80,18 @@ function initialize(app: HTMLElement) {
     updateClearButtons();
   }
 
+  function syncReportToc(visible: boolean) {
+    if (!visible) {
+      window.dispatchEvent(new CustomEvent('site:toc-sync', { detail: { visible: false } }));
+      return;
+    }
+    const items = [...app.querySelectorAll<HTMLElement>('[data-report-toc-heading]')]
+      .filter((el) => el.id)
+      .map((el) => ({ slug: el.id, text: el.dataset.tocLabel || el.textContent?.trim() || '', depth: Number(el.dataset.tocDepth ?? 2) }))
+      .filter((item) => item.text);
+    window.dispatchEvent(new CustomEvent('site:toc-sync', { detail: { visible: items.length >= 2, items } }));
+  }
+
   function show(stage: 'intro' | 'quiz' | 'result' | 'submission') {
     app.dataset.stage = stage;
     intro.hidden = stage !== 'intro';
@@ -87,8 +99,12 @@ function initialize(app: HTMLElement) {
     report.hidden = stage !== 'result';
     submission.hidden = stage !== 'submission';
     find('[data-fe-home]').hidden = stage !== 'result';
+    find('[data-fe-result-actions]').hidden = stage !== 'result';
     find('[data-fe-title]').hidden = stage === 'result';
+    const ambient = document.querySelector<HTMLElement>('[data-report-ambient]');
+    if (ambient) ambient.hidden = stage !== 'result';
     updateClearButtons();
+    syncReportToc(stage === 'result');
     if (stage === 'intro') {
       find('[data-fe-start]').textContent = submitted ? (aiControls.getReport() ? '查看测试结果' : '继续生成报告') : count() ? '继续测试' : '开始测试';
       const resume = find('[data-fe-resume]');
@@ -213,11 +229,15 @@ function initialize(app: HTMLElement) {
   });
   find('[data-fe-previous]').addEventListener('click', () => { if (!submitted && page > 0) { page--; save(); showPage(); } });
   find('[data-fe-pause]').addEventListener('click', returnHome);
-  find('[data-fe-print]').addEventListener('click', async () => {
-    const button = find<HTMLButtonElement>('[data-fe-print]');
+  app.querySelectorAll<HTMLButtonElement>('[data-fe-return-home]').forEach((button) => button.addEventListener('click', returnHome));
+  const printButtons = [...app.querySelectorAll<HTMLButtonElement>('[data-fe-print]')];
+  const exportPdf = async () => {
     const exportStatus = find('[data-fe-export-status]');
-    button.disabled = true;
-    button.textContent = '正在生成…';
+    printButtons.forEach((button) => {
+      button.disabled = true;
+      const label = button.querySelector('[data-fe-print-label]');
+      if (label) label.textContent = '正在生成…'; else button.textContent = '正在生成…';
+    });
     exportStatus.hidden = true;
     try {
       const snapshot = [...answers];
@@ -230,10 +250,14 @@ function initialize(app: HTMLElement) {
       exportStatus.textContent = error instanceof Error ? error.message : '报告生成失败，请重试。';
       exportStatus.hidden = false;
     } finally {
-      button.disabled = false;
-      button.textContent = '保存报告';
+      printButtons.forEach((button) => {
+        button.disabled = false;
+        const label = button.querySelector('[data-fe-print-label]');
+        if (label) label.textContent = '保存报告'; else button.textContent = '保存报告';
+      });
     }
-  });
+  };
+  printButtons.forEach((button) => button.addEventListener('click', () => void exportPdf()));
   app.querySelectorAll('[data-fe-clear]').forEach((button) => button.addEventListener('click', () => dialog.showModal()));
   find('[data-fe-cancel-clear]').addEventListener('click', () => dialog.close());
   find('[data-fe-confirm-clear]').addEventListener('click', () => {
@@ -269,7 +293,7 @@ function initialize(app: HTMLElement) {
     find('[data-fe-legacy-report]').hidden = aiControls.getReport()?.version !== legacyAiReportVersion;
     show('result');
     heading.focus({ preventScroll: true });
-    app.scrollIntoView({ block: 'start', behavior: 'instant' });
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }
 }
 });

@@ -257,6 +257,8 @@ src/assets/projects/fuse-bead-pattern-generator/
 | `ListingPagination.astro` | 每页 20 条的翻页功能 | 三个栏目列表 |
 | `ListingFilters.astro` | 食谱类别等列表筛选 | 使用筛选的列表页 |
 | `ProseLayout.astro` | 详情页正文、元数据和上一篇/下一篇 | 三类详情页 |
+| `ArticleToc.astro` | 悬浮、可调宽度的章节目录（支持长文静态与测试结果页动态同步） | 随笔、项目与测评结果页 |
+| `AmbientGlowStage.astro` | 测评结果页专属的顶部低饱和慢速柔光背景舞台 | 星象与七宗罪测评结果页 |
 | `LocalizedText.astro` | 根据当前语言显示对应文案 | 使用它的多语言界面 |
 
 新增文章通常不需要改组件。只有想改变全站界面或交互时才修改这里。
@@ -314,8 +316,10 @@ src/assets/projects/fuse-bead-pattern-generator/
 
 - `tokens.css`：颜色、字体、字号、间距等设计变量，是设计系统在代码中的基础。
 - `global.css`：页面、导航、列表、按钮、动画和响应式规则等全局样式。
+- `surfaces.css` 与 `controls.css`：全站玻璃表面分层、滑块、停靠/覆盖目录材质和固定玻璃控件规则（由 `site.css` 按固定顺序统一引入）。
 - `prose.css`：Markdown/MDX 正文、标题、段落、列表、表格和图片的排版。
 - `recipes.css`：食谱图标与列表视图、视图开关、详情图标的 Alpha 边界对齐。
+- `four-elements.css` 与 `seven-traits.css`：两套在线测评及结果页的分层卡片、图表和柔光舞台样式。
 - `--font-size-unit`：所有界面文字使用的响应式字号基准，定义在 `tokens.css`；二至四级正文标题使用独立令牌保持层级。
 
 如果只是修改某篇文章内容，不应改这些文件。修改它们往往会影响多个页面或全站。

@@ -14,7 +14,7 @@ A statically generated, multilingual personal website for essays, projects, reci
 - Shared 256×256 transparent WebP recipe icons, including Alpha-aware detail-page alignment.
 - Responsive typography for headings, body text, labels, navigation, and tools.
 - Responsive navigation, light and dark themes, VS Code Light+/Dark+ code highlighting, visible keyboard focus, and reduced-motion support.
-- A floating, resizable table of contents for long essays and project pages. It docks as a static glass rail only when sufficient space and clearance remain, and falls back to a refractive overlay otherwise.
+- A floating, resizable table of contents for long essays, project pages, and generated test reports. It docks as a static glass rail only when sufficient space and clearance remain, and falls back to a refractive overlay otherwise.
 - GitHub Discussions-powered guestbook and article comments, shared by all language versions of the same content.
 - An in-browser fuse-bead pattern generator with guarded asynchronous image processing and request cancellation.
 - Static site output with no application database or server runtime requirement. The fuse-bead generation API is deployed separately.

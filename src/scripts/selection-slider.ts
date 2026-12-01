@@ -101,6 +101,7 @@ new MutationObserver(schedule).observe(document.documentElement, {
 });
 document.addEventListener('astro:page-load', reconcile);
 addEventListener('pageshow', reconcile);
+addEventListener('site:slider-refresh', reconcile);
 addEventListener('site:theme-change', schedule);
 void document.fonts.ready.then(schedule);
 reconcile();

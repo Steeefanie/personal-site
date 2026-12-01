@@ -2,7 +2,7 @@
    --glass-selection-bg; fixed controls share highlights without backdrop work. */
 @media screen {
   .glass-button,
-  body .fe-page .fe-app button,
+  body .fe-page .fe-app button:not(.fe-score-row, .st-butterfly-row, .report-signal-chip),
   body .service-page :is(button:not(.upload-icon), .download-button),
   body .fe-page .fe-options label > span,
   body .service-page :is(.side-switch label > span, .mode-option > span) {
@@ -15,11 +15,15 @@
   }
   .glass-button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 10px 20px; border-radius: 999px; text-decoration: none; cursor: pointer; }
   .glass-button:is(:hover:where(:root:not([data-input-modality='touch']) *), :focus-visible, :active):not(:disabled),
-  body .fe-page .fe-app button:is(:hover:where(:root:not([data-input-modality='touch']) *), :focus-visible, :active):not(:disabled),
+  body .fe-page .fe-app button:not(.fe-score-row, .st-butterfly-row, .report-signal-chip):is(:hover:where(:root:not([data-input-modality='touch']) *), :focus-visible, :active):not(:disabled),
   body .service-page :is(button, .download-button):is(:hover:where(:root:not([data-input-modality='touch']) *), :focus-visible, :active):not(:disabled),
   body .fe-page .fe-options label:is(:hover:where(:root:not([data-input-modality='touch']) *), :focus-within) > span,
   body .service-page :is(.side-switch label, .mode-option):is(:hover:where(:root:not([data-input-modality='touch']) *), :focus-within) > span {
     color: var(--brand-interactive);
+  }
+  body .fe-page .fe-app button.report-save-button {
+    color: var(--brand-readable);
+    font-weight: 500;
   }
   body .fe-page .fe-options input:checked + span,
   body .service-page :is(.side-switch, .mode-option) input:checked + span {
@@ -48,9 +52,9 @@
     justify-self: center; height: 48px; min-height: 48px;
     padding: 0 20px; line-height: 1; border-radius: 999px;
   }
-  body .fe-page .fe-app .fe-answer-clear {
-    display: inline-flex; align-items: center; justify-content: center;
-    height: 48px; min-height: 48px; padding: 0 20px;
+  body .fe-page .fe-app :is(.fe-answer-clear, .report-footer-home, .report-save-button) {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    height: 44px; min-height: 44px; padding: 0 18px;
     line-height: 1; border-radius: 999px;
   }
   body .fe-page .fe-app .confirmation-dialog {
@@ -82,20 +86,32 @@
   .project-demo-link.glass-button:is(:hover:where(:root:not([data-input-modality='touch']) *), :focus-visible, :active) { color: var(--brand-interactive); }
   .project-demo-link.glass-button:hover:where(:root:not([data-input-modality='touch']) *) { text-decoration: none; }
 
-  body .service-page .radio-slider-group {
+  body :is(.service-page, .fe-page) .radio-slider-group {
     position: relative; isolation: isolate; display: grid;
     gap: 4px; padding: 6px; border: 0; border-radius: 999px;
     background: var(--glass-tint); box-shadow: var(--glass-selection-shadow);
   }
+  body .fe-page .st-chart-switch.radio-slider-group {
+    grid-template-columns: repeat(2, minmax(0, auto));
+    padding: 4px;
+    gap: 2px;
+  }
   body .service-page .mode-grid.radio-slider-group { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  body .service-page .radio-slider-group > label { position: relative; z-index: 1; min-width: 0; }
-  body .service-page .radio-slider-group label > span,
-  body .service-page .radio-slider-group input:checked + span {
+  body :is(.service-page, .fe-page) .radio-slider-group > label { position: relative; z-index: 1; min-width: 0; cursor: pointer; }
+  body .fe-page .radio-slider-group input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  body :is(.service-page, .fe-page) .radio-slider-group label > span,
+  body :is(.service-page, .fe-page) .radio-slider-group input:checked + span {
+    display: inline-flex; align-items: center; justify-content: center;
     min-height: 44px; height: 100%; border: 0; border-radius: 999px;
     background: transparent; box-shadow: none; color: var(--text);
   }
-  body .service-page .radio-slider-group label:is(:hover:where(:root:not([data-input-modality='touch']) *), :focus-within) > span { color: var(--text); }
-  body .service-page .radio-slider-group input:checked + span { color: var(--brand-readable); }
+  body .fe-page .st-chart-switch.radio-slider-group label > span,
+  body .fe-page .st-chart-switch.radio-slider-group input:checked + span {
+    min-height: 36px; padding: 0 14px; font-size: calc(var(--font-size-unit) * 0.8); font-weight: 500; white-space: nowrap;
+  }
+  body :is(.service-page, .fe-page) .radio-slider-group label:is(:hover:where(:root:not([data-input-modality='touch']) *), :focus-within) > span { color: var(--text); }
+  body :is(.service-page, .fe-page) .radio-slider-group input:checked + span { color: var(--brand-readable); }
+  body .fe-page .radio-slider-group input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
   body .service-page .side-switch.radio-slider-group label > span,
   body .service-page .side-switch.radio-slider-group label:is(:hover:where(:root:not([data-input-modality='touch']) *), :focus-within) > span { color: var(--muted); }
   body .service-page .side-switch.radio-slider-group input:checked + span { color: var(--brand-readable); }
@@ -105,7 +121,7 @@
   body .fe-page .fe-app .fe-text-button:focus-visible { color: var(--muted); }
   body .service-page .file-summary [data-file-remove]:hover:where(:root:not([data-input-modality='touch']) *) { color: var(--brand-interactive); }
   body .fe-page .fe-app .fe-text-button:hover:where(:root:not([data-input-modality='touch']) *) { color: var(--text); }
-  body .service-page .radio-slider-group > .selection-slider {
+  body :is(.service-page, .fe-page) .radio-slider-group > .selection-slider {
     display: block; min-height: 0; border-radius: 999px;
     background: var(--glass-selection-bg, var(--control-hover));
     box-shadow: var(--glass-selection-shadow);
@@ -199,34 +215,34 @@
   .article-toc-panel :is(.article-toc-header, .article-toc-nav, .article-toc-resizer) { transition: none; }
   @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
     body .fe-page .fe-app .confirmation-dialog { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
-    body .service-page :is(.radio-slider-group, .size-input) { background: var(--surface); }
+    body :is(.service-page, .fe-page) .radio-slider-group, body .service-page .size-input { background: var(--surface); }
     body .listing-pagination .pagination-button, body .listing-filters .text-button,
     body .search-panel-heading .glass-button,
     body .guestbook-close, body .service-page .upload-icon,
     body .service-page :is(.side-switch, .mode-option) input:checked + span,
     body .fe-page .fe-options input:checked + span,
-    .glass-button, body .fe-page .fe-app button, body .fe-page .fe-options label > span,
+    .glass-button, body .fe-page .fe-app button:not(.fe-score-row, .st-butterfly-row, .report-signal-chip), body .fe-page .fe-options label > span,
     body .service-page :is(button, .download-button, .side-switch label > span, .mode-option > span),
     body .hero-note.glass-surface, body .services-section .service-card-icon,
     .hero-contact-button.glass-button, .search-field-wrap, .search-scopes.glass-control,
     .article-toc :is(.article-toc-panel, .article-toc-toggle-surface) { background: var(--surface); }
-    body .service-page .radio-slider-group input:checked + span { background: transparent; }
+    body :is(.service-page, .fe-page) .radio-slider-group input:checked + span { background: transparent; }
   }
   @media (forced-colors: active) {
     body .fe-page .fe-app .confirmation-dialog { background: Canvas; border: 1px solid CanvasText; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-    body .service-page :is(.radio-slider-group, .size-input) { background: Canvas; border: 1px solid ButtonText; box-shadow: none; }
-    body .service-page .radio-slider-group > .selection-slider { background: Highlight; box-shadow: none; }
+    body :is(.service-page, .fe-page) .radio-slider-group, body .service-page .size-input { background: Canvas; border: 1px solid ButtonText; box-shadow: none; }
+    body :is(.service-page, .fe-page) .radio-slider-group > .selection-slider { background: Highlight; box-shadow: none; }
     body .listing-pagination .pagination-button, body .listing-filters .text-button,
     body .search-panel-heading .glass-button,
     body .guestbook-close, body .service-page .upload-icon,
     body .service-page :is(.side-switch, .mode-option) input:checked + span,
     body .fe-page .fe-options input:checked + span,
-    .glass-button, body .fe-page .fe-app button, body .fe-page .fe-options label > span,
+    .glass-button, body .fe-page .fe-app button:not(.fe-score-row, .st-butterfly-row, .report-signal-chip), body .fe-page .fe-options label > span,
     body .service-page :is(button, .download-button, .side-switch label > span, .mode-option > span),
     .header-utilities .utility-button, body .hero-note.glass-surface, body .services-section .service-card-icon {
       background: Canvas; color: CanvasText; border: 1px solid ButtonText; box-shadow: none;
     }
-    body .service-page .radio-slider-group input:checked + span,
+    body :is(.service-page, .fe-page) .radio-slider-group input:checked + span,
     body .fe-page .fe-options input:checked + span { background: Highlight; color: HighlightText; }
   }
 }

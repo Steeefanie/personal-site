@@ -14,6 +14,8 @@ if (root && root.dataset.initialized !== 'true') {
   const resetButton = root.querySelector<HTMLButtonElement>('[data-article-toc-reset]');
   const panelHeader = root.querySelector<HTMLElement>('.article-toc-header');
   const panelNav = root.querySelector<HTMLElement>('.article-toc-nav');
+  const tocList = root.querySelector<HTMLElement>('[data-article-toc-list]');
+  const isDynamic = root.dataset.tocDynamic === 'true';
   const storageKey = 'article-toc-width';
   const minWidth = 200;
   const maxWidth = 440;
@@ -117,8 +119,26 @@ if (root && root.dataset.initialized !== 'true') {
     root.style.setProperty('--article-toc-top', `${top + 64}px`);
   };
 
+  const clearDocumentTocState = () => {
+    for (const name of ['data-article-toc-open', 'data-article-toc-mode', 'data-article-toc-resizing', 'data-article-toc-layout']) {
+      document.documentElement.removeAttribute(name);
+    }
+  };
+
   const updateLayoutMode = () => {
-    const readingWidth = numberToken('--content-reading', 740);
+    if (root.hidden) {
+      open = false;
+      layoutMode = undefined;
+      root.dataset.open = 'false';
+      toggle?.setAttribute('aria-expanded', 'false');
+      panel?.setAttribute('aria-hidden', 'true');
+      if (panel) panel.inert = true;
+      clearDocumentTocState();
+      return;
+    }
+    const readingWidth = isDynamic
+      ? numberToken('--report-toc-content-width', 800)
+      : numberToken('--content-reading', 740);
     const gutter = numberToken('--page-gutter', 30);
     const viewportWidth = layoutViewportWidth();
     const originalContentWidth = Math.min(readingWidth, Math.max(0, viewportWidth - gutter * 2));
@@ -181,12 +201,15 @@ if (root && root.dataset.initialized !== 'true') {
     ...root.querySelectorAll<HTMLAnchorElement>('[data-article-toc-link]'),
   ];
 
-  const contentHeadings = () => [
-    ...document.querySelectorAll<HTMLElement>('.prose :is(h2, h3)'),
-  ];
+  const contentHeadings = () => (
+    isDynamic
+      ? [...document.querySelectorAll<HTMLElement>('[data-report-toc-heading]')].filter((el) => el.getClientRects().length > 0)
+      : [...document.querySelectorAll<HTMLElement>('.prose :is(h2, h3)')]
+  );
 
   const updateActiveHeading = () => {
     scrollFrame = 0;
+    if (root.hidden) return;
     syncControlPosition();
     const headings = contentHeadings();
     if (headings.length === 0) return;
@@ -286,32 +309,37 @@ if (root && root.dataset.initialized !== 'true') {
   });
   resetButton?.addEventListener('click', resetAutomaticWidth);
 
-  root.querySelectorAll<HTMLAnchorElement>('[data-article-toc-link]').forEach((link) => {
-    link.addEventListener('click', (event) => {
-      const slug = link.dataset.slug;
-      const content = document.querySelector<HTMLElement>('.prose');
-      const target = slug ? content?.querySelector<HTMLElement>(`#${CSS.escape(slug)}`) : null;
-      if (!target || !slug) return;
-      event.preventDefault();
-      const overlay = root.dataset.mode === 'overlay';
-      if (overlay) setOpen(false);
+  tocList?.addEventListener('click', (event) => {
+    const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('[data-article-toc-link]') : null;
+    if (!link) return;
+    const slug = link.dataset.slug;
+    const target = slug
+      ? (isDynamic
+        ? document.getElementById(slug)
+        : document.querySelector<HTMLElement>('.prose')?.querySelector<HTMLElement>(`#${CSS.escape(slug)}`))
+      : null;
+    if (!target || !slug) return;
+    event.preventDefault();
+    const overlay = root.dataset.mode === 'overlay';
+    if (overlay) setOpen(false);
+    if (!isDynamic) {
       const url = new URL(location.href);
       url.hash = slug;
       history.pushState(history.state, '', url);
+    }
 
-      const targetTop = window.scrollY + target.getBoundingClientRect().top;
-      const headerHidden = document.querySelector('.site-header')?.classList.contains('is-hidden') ?? false;
-      const topOffset = headingTopOffset(!headerHidden);
-      const maximumScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-      const nextScrollY = clamp(targetTop - topOffset, 0, maximumScroll);
-      if (Math.abs(nextScrollY - window.scrollY) > 1) {
-        window.dispatchEvent(new CustomEvent('site:toc-jump', { detail: { scrollY: nextScrollY } }));
-      }
-      window.scrollTo({ top: nextScrollY, behavior: 'instant' });
-      activeLinks().forEach((item) => {
-        if (item === link) item.setAttribute('aria-current', 'location');
-        else item.removeAttribute('aria-current');
-      });
+    const targetTop = window.scrollY + target.getBoundingClientRect().top;
+    const headerHidden = document.querySelector('.site-header')?.classList.contains('is-hidden') ?? false;
+    const topOffset = headingTopOffset(!headerHidden);
+    const maximumScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+    const nextScrollY = clamp(targetTop - topOffset, 0, maximumScroll);
+    if (Math.abs(nextScrollY - window.scrollY) > 1) {
+      window.dispatchEvent(new CustomEvent('site:toc-jump', { detail: { scrollY: nextScrollY } }));
+    }
+    window.scrollTo({ top: nextScrollY, behavior: 'instant' });
+    activeLinks().forEach((item) => {
+      if (item === link) item.setAttribute('aria-current', 'location');
+      else item.removeAttribute('aria-current');
     });
   });
 
@@ -404,10 +432,55 @@ if (root && root.dataset.initialized !== 'true') {
     initializing = false;
   });
   const refreshMeasurements = () => {
+    if (root.hidden) {
+      updateLayoutMode();
+      return;
+    }
     if (manualWidth === null) refreshAutomaticWidth();
     else applyWidth(manualWidth);
     queueActiveHeadingUpdate();
   };
+  if (isDynamic) {
+    addEventListener('site:toc-sync', (event) => {
+      const detail = (event as CustomEvent<{ visible?: boolean; items?: Array<{ slug: string; text: string; depth?: number }> }>).detail;
+      const items = detail?.items ?? [];
+      if (!detail?.visible || items.length < 2) {
+        root.hidden = true;
+        updateLayoutMode();
+        return;
+      }
+      if (tocList) {
+        const slider = tocList.querySelector<HTMLElement>(':scope > .selection-slider');
+        tocList.replaceChildren();
+        items.forEach((item) => {
+          const link = document.createElement('a');
+          link.className = 'mobile-nav-link';
+          link.href = `#${item.slug}`;
+          link.dataset.articleTocLink = '';
+          link.dataset.slug = item.slug;
+          link.dataset.depth = String(item.depth ?? 2);
+          const span = document.createElement('span');
+          span.dataset.articleTocTitle = '';
+          span.textContent = item.text;
+          link.append(span);
+          tocList.append(link);
+        });
+        if (slider) tocList.append(slider);
+      }
+      initializing = true;
+      layoutMode = undefined;
+      root.hidden = false;
+      refreshMeasurements();
+      window.dispatchEvent(new Event('site:slider-refresh'));
+      requestAnimationFrame(() => {
+        if (!root.isConnected || root.hidden) return;
+        syncPanelHeight();
+        updateActiveHeading();
+        window.dispatchEvent(new Event('site:slider-refresh'));
+        initializing = false;
+      });
+    });
+  }
   if (document.readyState === 'complete') refreshMeasurements();
   else addEventListener('load', refreshMeasurements, { once: true });
   addEventListener('pageshow', refreshMeasurements);

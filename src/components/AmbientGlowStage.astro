@@ -1,0 +1,17 @@
+---
+interface Props {
+  variant: 'fe' | 'st';
+}
+
+const { variant } = Astro.props;
+const classes = [
+  'report-ambient-stage',
+  `report-ambient-stage--${variant}`,
+].join(' ');
+---
+
+<div class={classes} data-report-ambient aria-hidden="true" hidden>
+  <span class="report-ambient-orb report-ambient-orb--a"></span>
+  <span class="report-ambient-orb report-ambient-orb--b"></span>
+  <span class="report-ambient-orb report-ambient-orb--c"></span>
+</div>
