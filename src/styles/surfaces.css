@@ -26,8 +26,22 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    height: 44px;
+    height: 48px;
+    min-height: 48px;
     padding-block: 0;
+    font-size: var(--font-size-control-lg);
+    font-weight: 500;
+    line-height: 1;
+  }
+  .search-scopes .filter-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 36px;
+    min-height: 36px;
+    padding: 0 14px;
+    font-size: var(--font-size-control-sm);
+    font-weight: 500;
     line-height: 1;
   }
   .filter-chip::after, .pagination-button[aria-current='page']::after { display: none; }
@@ -64,15 +78,16 @@
   .has-selection-slider.is-slider-dragging > .selection-slider { transition: none; }
   .is-slider-dragging { -webkit-user-select: none; user-select: none; }
   .primary-nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .primary-nav > .nav-link { min-height: 48px; height: 48px; }
   .primary-nav > .selection-slider {
-    width: calc((100% - 24px) / 4 + 2 * var(--selection-expansion));
-    height: calc(44px + 2 * var(--selection-expansion));
-    transform: translate3d(calc(6px - var(--selection-expansion) + var(--selection-index) * (100% + 4px - 2 * var(--selection-expansion))), calc(6px - var(--selection-expansion)), 0);
+    width: calc((100% - 20px) / 4 + 2 * var(--selection-expansion));
+    height: calc(48px + 2 * var(--selection-expansion));
+    transform: translate3d(calc(4px - var(--selection-expansion) + var(--selection-index) * (100% + 4px - 2 * var(--selection-expansion))), calc(4px - var(--selection-expansion)), 0);
   }
   .listing-filters .filter-options, .search-scopes { width: fit-content; max-width: 100%; padding: 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); }
   body .recipes-listing .filter-chip:first-child { padding-left: 16px; }
   .listing-pagination { gap: 8px; padding-top: 32px; flex-wrap: wrap; }
-  .pagination-button { min-height: 44px; min-width: 44px; padding: 8px 12px; border-radius: 999px; background: var(--surface); }
+  .pagination-button { min-height: 44px; min-width: 44px; padding: 8px 12px; border-radius: 999px; background: var(--surface); font-size: var(--font-size-control-sm); font-weight: 500; }
   .pagination-button:hover:where(:root:not([data-input-modality='touch']) *) { background: var(--control-hover); }
   .pagination-button[aria-current='page'] { background: var(--brand-soft); color: var(--brand); }
   .article-title-row {
@@ -99,8 +114,8 @@
     margin-bottom: 24px;
   }
   body .recipe-toolbar .recipe-view-switch { position: absolute; top: 0; right: 0; }
-  body .recipe-view-switch { height: 56px; width: 106px; padding: 6px; border: 0; border-radius: 999px; background: transparent; }
-  body .recipe-view-switch button { min-height: 44px; }
+  body .recipe-view-switch { height: 56px; width: 106px; gap: 2px; padding: 4px; border: 0; border-radius: 999px; background: transparent; }
+  body .recipe-view-switch button { min-height: 48px; height: 48px; }
   body .recipes-listing[data-view='grid'] .content-list { border: 0; border-radius: 0; background: transparent; box-shadow: none; overflow: visible; }
   body .recipes-listing[data-view='grid'] .content-list-item { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
   body .recipes-listing[data-view='grid'] .recipe-media { width: 112px; height: 112px; }
@@ -140,7 +155,7 @@
     --glass-frost: rgb(32 32 32 / .55);
     --glass-selection-bg: rgb(0 0 0 / .38);
     --glass-selection-shadow: inset 0 1px 1px rgb(255 255 255 / .12), 0 1px 3px rgb(0 0 0 / .08);
-    --selection-expansion: 1px;
+    --selection-expansion: 0px;
   }
   #main-content {
     position: relative;
@@ -179,14 +194,40 @@
     box-shadow: var(--glass-selection-shadow);
   }
   .top-chrome-surface, .site-header { border-radius: 999px; }
-  /* Match the glass's circular profile: 28px outer radius, 22px inner radius,
-     with a 6px inset. Mixing superellipse thumbs with a circular shell breaks it. */
-  @supports (corner-shape: superellipse(1.15)) {
-    .header-panel {
-      corner-shape: superellipse(1.15);
+  /* Subtle continuous curvature eases the straight-to-arc junction while keeping
+     capsules sleek and circular-ended; sliders use the matched inward parallel-offset
+     exponent (1.10 inside 1.08) with a uniform 4px concentric rim (R_in = R_out - 4px). */
+  @supports (corner-shape: superellipse(1.08)) {
+    :root {
+      --capsule-corner-shape: superellipse(1.08);
+      --slider-corner-shape: superellipse(1.10);
     }
-    .selection-slider, .recipe-view-switch, .top-chrome-surface { corner-shape: round; }
-    .top-chrome-surface, .selection-slider { border-radius: 999px; }
+    .primary-nav,
+    .header-utilities,
+    .filter-options-shell,
+    .recipe-view-switch,
+    .search-scopes,
+    .radio-slider-group,
+    .size-input,
+    .top-chrome-surface,
+    .header-panel,
+    .article-toc-panel,
+    .guestbook-dialog,
+    .guestbook-material,
+    .search-panel-material,
+    .confirmation-dialog {
+      corner-shape: var(--capsule-corner-shape);
+    }
+    .selection-slider {
+      corner-shape: var(--slider-corner-shape);
+    }
+    .header-actions > .menu-switcher > .top-chrome-surface,
+    .guestbook-close,
+    .guestbook-close-surface,
+    .article-toc-toggle,
+    .article-toc-toggle-surface {
+      corner-shape: round;
+    }
   }
   .header-inner { padding-inline: 0; }
   /* A persisted view-transition root creates a stacking context of its own. */
@@ -208,17 +249,19 @@
   .primary-nav, .header-utilities {
     position: relative;
     isolation: isolate;
-    padding: 6px;
+    padding: 4px;
     margin: 0;
+    border-radius: 999px;
     flex: none;
   }
-  .header-utilities { display: flex; align-items: center; gap: 4px; }
+  .header-utilities { display: flex; align-items: center; gap: 2px; }
+  .header-utilities > .utility-button { width: 48px; height: 48px; }
   .primary-nav > .nav-link, .header-utilities > .utility-button { position: relative; z-index: 1; }
   .header-utilities .utility-button:is(:hover:where(:root:not([data-input-modality='touch']) *), :focus-visible, [aria-expanded='true']) {
     background: transparent;
     color: var(--brand-interactive);
   }
-  .header-utilities .utility-button:focus-visible,
+  .header-utilities .utility-button:focus-visible { outline-color: var(--muted); outline-offset: 0; }
   .language-option:focus-visible { outline-color: var(--muted); }
   .language-option:is(:hover:where(:root:not([data-input-modality='touch']) *), :focus-visible, [aria-current='page']) {
     background: transparent;
@@ -238,7 +281,7 @@
   }
   .glass-control { position: relative; isolation: isolate; }
   .filter-options-shell { width: fit-content; max-width: 100%; border-radius: 999px; }
-  .listing-filters .filter-options-shell > .filter-options { padding: 6px; border: 0; background: transparent; }
+  .listing-filters .filter-options-shell > .filter-options { padding: 4px; border: 0; background: transparent; }
   .glass-control > .top-chrome-surface { border-radius: inherit; pointer-events: none; }
   .recipe-view-switch > button { z-index: 1; }
   .header-panel.glass-menu,
@@ -249,7 +292,6 @@
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     box-shadow: var(--shadow-overlay);
-    corner-shape: round;
   }
   .header-panel:is(.language-panel, .navigation-panel) { width: max-content; }
   .glass-menu > .top-chrome-surface { border-radius: inherit; pointer-events: none; }
@@ -264,18 +306,20 @@
     to { transform: translateY(-6px); box-shadow: none; }
   }
   @keyframes glass-menu-fade { to { opacity: 0; } }
-  .menu-choice-group { position: relative; z-index: 1; padding: 6px; }
+  .menu-choice-group { position: relative; z-index: 1; padding: 4px; }
   .menu-choice-group > :is(.language-option, .mobile-nav-link) {
     position: relative;
     z-index: 1;
-    min-height: 44px;
+    min-height: 48px;
     padding-block: 8px;
-    border-radius: 22px;
+    border-radius: 24px;
     background: transparent;
+    font-size: var(--font-size-control-lg);
+    font-weight: 500;
   }
-  .menu-choice-group > .selection-slider { border-radius: calc(22px + var(--selection-expansion)); }
+  .menu-choice-group > .selection-slider { border-radius: calc(24px + var(--selection-expansion)); }
   .menu-choice-group > :is(.language-option, .mobile-nav-link):not([aria-current='page']) { color: var(--text); }
-  .article-toc .article-toc-nav a { min-height: 44px; display: flex; align-items: center; padding-block: 10px; border-radius: 12px; }
+  .article-toc .article-toc-nav a { min-height: 48px; display: flex; align-items: center; padding-block: 10px; border-radius: 24px; font-size: var(--font-size-control-sm); }
 
   .article-toc .article-toc-reset { min-height: 44px; }
 
@@ -299,7 +343,7 @@
     .search-panel-inner { padding: 20px 20px 24px; }
     body .recipe-toolbar .listing-filters { max-width: calc(100% - 118px); margin-bottom: 24px; }
     body .recipe-toolbar .listing-filters[data-stuck='true'] { max-width: var(--recipe-filter-available, 100%); }
-    .recipes-listing .filter-chip { min-width: 44px; padding-inline: 8px; }
+    .recipes-listing .filter-chip { min-width: 48px; padding-inline: 8px; }
     body .recipes-listing .filter-chip:first-child { padding-left: 8px; }
     body .recipe-toolbar .recipe-view-switch { top: 0; }
     body .recipes-listing[data-view='grid'] .recipe-media { width: 96px; height: 96px; }

@@ -124,7 +124,7 @@ html body main .gsc-main .gsc-comment-box-tabs button {
   background: transparent !important;
   box-shadow: none !important;
   color: var(--color-fg-muted) !important;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 500;
   line-height: 20px;
 }
@@ -329,20 +329,21 @@ html body main .gsc-main .gsc-comment-box.gsc-comment-box-is-reply {
   html body main .gsc-main :is(.gsc-comment-box, .gsc-comment > div, .btn, .gsc-right-header.BtnGroup) { background: Canvas !important; color: CanvasText !important; border: 1px solid ButtonText !important; box-shadow: none !important; }
 }
 
-html body main { --comment-slider-expansion: 1px; --comment-slider-bg: rgb(0 0 0 / .38); }
+html body main { --comment-slider-expansion: 0px; --comment-slider-bg: rgb(0 0 0 / .38); }
 
 /* Sorting uses one physical thumb, including inside the cross-origin widget. */
 html body main .gsc-main .gsc-right-header.BtnGroup {
   position: relative; isolation: isolate; display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px;
-  padding: 6px; margin: 0; list-style: none;
+  min-height: 44px; height: 44px;
+  padding: 4px; margin: 0; list-style: none;
   --comment-sort-index: 0;
 }
 html body main .gsc-main .gsc-right-header.BtnGroup::before {
   content: ''; position: absolute; z-index: 0; pointer-events: none;
-  left: calc(6px - var(--comment-slider-expansion)); top: calc(6px - var(--comment-slider-expansion));
-  width: calc((100% - 16px) / 2 + 2 * var(--comment-slider-expansion));
-  height: calc(44px + 2 * var(--comment-slider-expansion));
+  left: calc(4px - var(--comment-slider-expansion)); top: calc(4px - var(--comment-slider-expansion));
+  width: calc((100% - 12px) / 2 + 2 * var(--comment-slider-expansion));
+  height: calc(36px + 2 * var(--comment-slider-expansion));
   border-radius: 999px; background: var(--comment-slider-bg);
   box-shadow: var(--comment-highlight);
   transform: translateX(calc(var(--comment-sort-index) * (100% + 4px - 2 * var(--comment-slider-expansion))));
@@ -357,8 +358,8 @@ html body main .gsc-main .gsc-right-header .BtnGroup-item {
 }
 html body main .gsc-main .gsc-right-header .btn,
 html body main .gsc-main .gsc-right-header .btn:is(:hover, :focus-visible) {
-  display: block; width: 100%; height: 44px; padding: 8px 16px;
-  border-radius: 999px !important; font-size: .82rem; line-height: 1;
+  display: flex; align-items: center; justify-content: center; width: 100%; height: 36px; min-height: 36px; padding: 0 14px;
+  border-radius: 999px !important; font-size: .8rem; font-weight: 500; line-height: 1;
   background: transparent !important; box-shadow: none !important;
   color: var(--color-fg-default) !important;
 }
@@ -369,6 +370,15 @@ html body main .gsc-main .gsc-right-header .BtnGroup-item[aria-current='true'] .
 }
 @media (forced-colors: active) {
   html body main .gsc-main .gsc-right-header.BtnGroup::before { background: Highlight; box-shadow: none; }
+}
+@supports (corner-shape: superellipse(1.08)) {
+  html body main .gsc-main .gsc-right-header.BtnGroup {
+    corner-shape: superellipse(1.08);
+  }
+  html body main .gsc-main .gsc-right-header.BtnGroup::before,
+  html body main .gsc-main .gsc-comment-box-tabs button.color-text-primary::before {
+    corner-shape: superellipse(1.10);
+  }
 }
 
 /* The iframe canvas stays transparent; only individual controls carry material. */
