@@ -135,7 +135,7 @@ onPageLoad((scope) => {
 
     // Flatten long layout wrappers into bounded capture tiles. This includes
     // article headings/decks/tags and avoids downsampling an entire long page.
-    const sections = () => {
+    const collectSections = (container: HTMLElement, includeFooter = false) => {
       const result: HTMLElement[] = [];
       const visit = (element: HTMLElement) => {
         if (element.closest('[data-liquid-glass-scene-surface], [data-liquid-glass-ignore]') || ['SCRIPT', 'STYLE'].includes(element.tagName)) return;
@@ -146,21 +146,86 @@ onPageLoad((scope) => {
         if (box.height > Math.max(800, innerHeight) && children.length && !directText && getComputedStyle(element).backgroundImage === 'none') children.forEach(visit);
         else result.push(element);
       };
-      [...root.children].forEach((element) => { if (element instanceof HTMLElement) visit(element); });
-      const footer = document.querySelector<HTMLElement>('.site-footer');
-      if (footer) visit(footer);
+      [...container.children].forEach((element) => { if (element instanceof HTMLElement) visit(element); });
+      if (includeFooter) {
+        const footer = document.querySelector<HTMLElement>('.site-footer');
+        if (footer) visit(footer);
+      }
       return result;
     };
-    // Skip inlining the site's 200+ subset webfonts into every foreignObject SVG
-    // tile; macOS/iOS system fonts match the refracted, blurred backdrop closely
-    // without stalling startup or serialization.
-    const capture = lib.createSceneCapture(root, {
-      sections,
-      fontEmbedCSS: '',
-      maxCacheBytes: 24 * 1024 * 1024,
-      onCaptureError: (error: unknown) => console.warn('Optional glass background:', error),
+    const createCapture = (container: HTMLElement, includeFooter: boolean, maxCacheBytes: number) =>
+      // Skip inlining the site's 200+ subset webfonts into every foreignObject SVG
+      // tile; macOS/iOS system fonts match the refracted, blurred backdrop closely
+      // without stalling startup or serialization.
+      lib.createSceneCapture(container, {
+        sections: () => collectSections(container, includeFooter),
+        fontEmbedCSS: '',
+        maxCacheBytes,
+        onCaptureError: (error: unknown) => console.warn('Optional glass background:', error),
+      });
+    const capture = createCapture(root, true, 24 * 1024 * 1024);
+    const overlayCaptures = new Map<HTMLElement, { capture: ReturnType<typeof createCapture>; refs: number }>();
+    const acquireCapture = (sceneRoot: HTMLElement) => {
+      if (sceneRoot === root) return capture;
+      let entry = overlayCaptures.get(sceneRoot);
+      if (!entry) {
+        entry = { capture: createCapture(sceneRoot, false, 8 * 1024 * 1024), refs: 0 };
+        overlayCaptures.set(sceneRoot, entry);
+      }
+      entry.refs += 1;
+      return entry.capture;
+    };
+    const releaseCapture = (sceneRoot: HTMLElement) => {
+      if (sceneRoot === root) return;
+      const entry = overlayCaptures.get(sceneRoot);
+      if (!entry) return;
+      entry.refs -= 1;
+      if (entry.refs <= 0) {
+        entry.capture.destroy();
+        overlayCaptures.delete(sceneRoot);
+      }
+    };
+    cleanup.push(() => {
+      overlayCaptures.forEach((entry) => entry.capture.destroy());
+      overlayCaptures.clear();
+      capture.destroy();
     });
-    cleanup.push(() => capture.destroy());
+
+    const resolveScene = (surface: HTMLElement) => {
+      const searchShell = surface.closest<HTMLElement>('.search-panel-shell');
+      const searchInner = searchShell?.querySelector<HTMLElement>('.search-panel-inner');
+      if (searchInner) return { sceneRoot: searchInner, scrollContainer: null };
+      const guestbookShell = surface.closest<HTMLElement>('.guestbook-shell');
+      const guestbookScroll = guestbookShell?.querySelector<HTMLElement>('.guestbook-scroll');
+      const guestbookLayout = guestbookScroll?.querySelector<HTMLElement>('.guestbook-layout');
+      if (guestbookLayout && guestbookScroll) return { sceneRoot: guestbookLayout, scrollContainer: guestbookScroll };
+      return { sceneRoot: root, scrollContainer: null };
+    };
+    const isCrossOriginFrame = (frame: HTMLElement) => {
+      const src = frame.getAttribute('src') ?? '';
+      if (!src) return false;
+      try {
+        return new URL(src, location.href).origin !== new URL(location.href).origin;
+      } catch {
+        return true;
+      }
+    };
+    const hasCrossOriginFrameBehind = (sceneRoot: HTMLElement, surface: HTMLElement) => {
+      const frames = sceneRoot.querySelectorAll?.<HTMLElement>('iframe');
+      if (!frames?.length) return false;
+      const surfaceBox = surface.getBoundingClientRect();
+      if (!surfaceBox.width || !surfaceBox.height) return false;
+      for (const frame of frames) {
+        if (!isCrossOriginFrame(frame)) continue;
+        const frameBox = frame.getBoundingClientRect();
+        if (!frameBox.width || !frameBox.height) continue;
+        if (frameBox.left < surfaceBox.right && frameBox.right > surfaceBox.left
+          && frameBox.top < surfaceBox.bottom && frameBox.bottom > surfaceBox.top) {
+          return true;
+        }
+      }
+      return false;
+    };
 
     const eligible = (surface: HTMLElement) => {
       if (solid.matches || document.hidden || !surface.isConnected || hasStaticGlassBackground(surface) || surface.closest('[hidden],.is-closing,[inert]')) return false;
@@ -169,6 +234,8 @@ onPageLoad((scope) => {
       return box.width > 0 && box.height > 0 && getComputedStyle(surface).visibility !== 'hidden';
     };
     const attach = (surface: HTMLElement) => {
+      const { sceneRoot, scrollContainer } = resolveScene(surface);
+      const targetCapture = acquireCapture(sceneRoot);
       const beforeIsolation = surface.style.isolation;
       surface.style.isolation = 'isolate';
       const holder = document.createElement('div');
@@ -186,11 +253,28 @@ onPageLoad((scope) => {
       let complete = false;
       let released = false;
       let geometry = '';
+      let scrollFrame = 0;
+      const syncPresentation = () => {
+        if (released || disposed) return;
+        present(complete && surface.dataset.webglStatus === 'active' && !hasCrossOriginFrameBehind(sceneRoot, surface));
+      };
+      const onContainerScroll = () => {
+        if (released || disposed || scrollFrame) return;
+        scrollFrame = requestAnimationFrame(() => {
+          scrollFrame = 0;
+          syncPresentation();
+        });
+      };
+      scrollContainer?.addEventListener?.('scroll', onContainerScroll, { passive: true });
       const measure = () => {
         const box = surface.getBoundingClientRect();
         const width = Math.max(1, Math.round(box.width));
         const height = Math.max(1, Math.round(box.height));
-        const rawRadius = parseFloat(getComputedStyle(surface).borderTopLeftRadius) || 28;
+        const radiusToken = String(getComputedStyle(surface).borderTopLeftRadius ?? '').trim().split(/\s+/)[0] || '';
+        const parsedRadius = parseFloat(radiusToken);
+        const rawRadius = Number.isFinite(parsedRadius)
+          ? (radiusToken.endsWith('%') ? (parsedRadius / 100) * Math.min(width, height) : parsedRadius)
+          : 28;
         const radius = Math.round(Math.min(width / 2, height / 2, rawRadius) * 2) / 2;
         const dpr = Math.min(window.devicePixelRatio || 1, 3);
         return { width, height, radius, dpr, key: `${width}:${height}:${radius}:${dpr}` };
@@ -211,13 +295,13 @@ onPageLoad((scope) => {
           saturation: 100,
         };
       };
-      const backdrop = capture.register(surface, (ready: boolean) => {
+      const backdrop = targetCapture.register(surface, (ready: boolean) => {
         if (released || disposed) return;
         complete = ready;
         if (ready && !engine) {
           const onStatus = (status: string) => {
             surface.dataset.webglStatus = status;
-            present(complete && status === 'active');
+            syncPresentation();
           };
           try {
             const size = measure();
@@ -236,10 +320,11 @@ onPageLoad((scope) => {
             delete surface.dataset.webglStatus;
           }
         }
-        present(ready && surface.dataset.webglStatus === 'active');
+        syncPresentation();
       });
       return {
         update() {
+          syncPresentation();
           if (!engine) return;
           const size = measure();
           if (size.key === geometry) return;
@@ -248,8 +333,11 @@ onPageLoad((scope) => {
         },
         release() {
           released = true;
+          cancelAnimationFrame(scrollFrame);
+          scrollContainer?.removeEventListener?.('scroll', onContainerScroll);
           engine?.destroy();
           backdrop.release();
+          releaseCapture(sceneRoot);
           present(false);
           holder.remove(); tint.remove();
           surface.style.isolation = beforeIsolation;
@@ -279,7 +367,7 @@ onPageLoad((scope) => {
       subtree: true,
       attributes: true,
       attributeOldValue: true,
-      attributeFilter: ['hidden', 'open', 'class', 'inert', 'data-open', 'data-mode', 'data-initialized'],
+      attributeFilter: ['hidden', 'open', 'class', 'inert', 'data-open', 'data-mode', 'data-initialized', 'data-giscus-state'],
     });
     const resize = new ResizeObserver(schedule);
     document.querySelectorAll<HTMLElement>('[data-glass]').forEach((surface) => resize.observe(surface));
@@ -288,7 +376,11 @@ onPageLoad((scope) => {
     scope.onWindow('resize', schedule, { passive: true });
     scope.onWindow('animationend', onMotionEnd, true);
     scope.onWindow('transitionend', onMotionEnd, true);
-    scope.onWindow('site:theme-change', () => { root.dispatchEvent(new Event('input', { bubbles: true })); schedule(); });
+    scope.onWindow('site:theme-change', () => {
+      root.dispatchEvent(new Event('input', { bubbles: true }));
+      overlayCaptures.forEach((_entry, sceneRoot) => sceneRoot.dispatchEvent(new Event('input', { bubbles: true })));
+      schedule();
+    });
     cleanup.push(() => {
       cancelAnimationFrame(frame); observer.disconnect(); resize.disconnect();
       solid.removeEventListener('change', schedule); document.removeEventListener('visibilitychange', schedule);

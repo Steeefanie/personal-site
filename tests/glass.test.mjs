@@ -347,6 +347,31 @@ test('overlay contents share the menu material while docked contents stay static
   assert.equal(state.active.has(state.surfaces[1]), false);
 });
 
+test('docked TOC keeps both toggle button and panel detached while overlay TOC attaches toggle', async () => {
+  const state = await setup();
+  const toggle = {
+    dataset: { glass: 'contents' },
+    isConnected: true,
+    classList: { contains: name => name === 'article-toc-toggle-surface' },
+    closest: selector => selector === '[data-article-toc]'
+      ? { getAttribute: name => name === 'data-mode' ? state.contents.dataset.mode : null }
+      : null,
+  };
+  state.surfaces.push(toggle);
+  state.contents.dataset.mode = 'dock';
+  state.contents.dataset.open = 'true';
+  state.events.get('astro:page-load')(); state.flush();
+  assert.equal(state.active.has(toggle), false);
+  assert.equal(state.active.has(state.surfaces[1]), false);
+
+  state.contents.dataset.mode = 'overlay';
+  state.contents.dataset.open = 'false';
+  state.mutate(); state.flush();
+  assert.equal(state.active.has(toggle), true);
+  assert.equal(state.active.has(state.surfaces[1]), false);
+  assert.equal(state.calls.find(([call, element]) => call === 'attach' && element === toggle)[2].blur, 2);
+});
+
 test('unrelated class mutations such as slider dragging do not trigger glass refreshes', async () => {
   const state = await setup();
   const refreshes = () => state.calls.filter(([call]) => call === 'refresh').length;

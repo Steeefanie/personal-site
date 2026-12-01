@@ -24,8 +24,9 @@ class FakeElement {
     this.width = 0;
     this.height = 0;
     this._classes = new Set(classes);
-    this._rect = { width, height };
+    this._rect = { left: 0, top: 0, right: width, bottom: height, width, height };
     this._radius = radius;
+    this._listeners = new Map();
     this.classList = {
       contains: (name) => this._classes.has(name),
       add: (name) => this._classes.add(name),
@@ -49,8 +50,11 @@ class FakeElement {
     });
   }
   querySelector() { return null; }
+  querySelectorAll() { return []; }
   getBoundingClientRect() { return { ...this._rect }; }
-  dispatchEvent() {}
+  addEventListener(type, fn) { this._listeners.set(type, fn); }
+  removeEventListener(type, fn) { if (this._listeners.get(type) === fn) this._listeners.delete(type); }
+  dispatchEvent(event) { this._lastEvent = event?.type; }
   getContext() {
     return {
       FRAMEBUFFER: 1,
@@ -96,11 +100,11 @@ async function setup({ failDirect = false, failMap = false, solid = false } = {}
       calls.push(['createSceneCapture', target, options]);
       return {
         register(surface, onReady) {
-          calls.push(['register', surface]);
+          calls.push(['register', surface, target]);
           queueMicrotask(() => onReady(true));
-          return { canvas: new FakeElement('CANVAS'), release() { calls.push(['backdrop.release', surface]); } };
+          return { canvas: new FakeElement('CANVAS'), release() { calls.push(['backdrop.release', surface, target]); } };
         },
-        destroy() { calls.push(['capture.destroy']); },
+        destroy() { calls.push(['capture.destroy', target]); },
       };
     },
     createWebGLEngine(surface, _holder, _canvas, options, onStatus, _plugin, _disableBitmap, presenter) {
@@ -263,5 +267,118 @@ test('slider transitions and unrelated class toggles do not schedule extra WebGL
   state.winEvents.get('transitionend')({ target: state.surfaces[0] });
   await state.flush();
   assert.equal(state.calls.filter(([name]) => name === 'engine.update').length, 1);
+  state.cleanup();
+});
+
+test('overlay close lenses use dedicated overlay captures, yield over cross-origin iframes, and destroy captures on close', async () => {
+  const state = await setup();
+
+  // Search close button inside .search-panel-shell captures .search-panel-inner lazily.
+  const searchInner = new FakeElement('DIV', { classes: ['search-panel-inner'] });
+  const searchShell = new FakeElement('DIV', { classes: ['search-panel-shell'] });
+  searchShell.querySelector = (sel) => sel === '.search-panel-inner' ? searchInner : null;
+  let searchHidden = true;
+  const searchClose = new FakeElement('SPAN', { classes: ['guestbook-close-surface'], dataset: { glass: 'control' }, width: 44, height: 44, radius: '50%' });
+  searchClose._rect = { left: 310, top: 104, right: 354, bottom: 148, width: 44, height: 44 };
+  searchClose.closest = (sel) => {
+    if (sel === '.search-panel-shell') return searchShell;
+    if (sel.includes('[hidden]') && searchHidden) return searchShell;
+    return null;
+  };
+
+  // Guestbook close button inside .guestbook-shell captures .guestbook-layout and yields over cross-origin iframe.
+  const iframe = new FakeElement('IFRAME');
+  iframe.setAttribute('src', 'https://giscus.app/en/widget');
+  iframe._rect = { left: 20, top: 360, right: 370, bottom: 900, width: 350, height: 540 };
+  const guestbookLayout = new FakeElement('DIV', { classes: ['guestbook-layout'] });
+  guestbookLayout.querySelectorAll = (sel) => sel === 'iframe' ? [iframe] : [];
+  const guestbookScroll = new FakeElement('DIV', { classes: ['guestbook-scroll'] });
+  guestbookScroll.querySelector = (sel) => sel === '.guestbook-layout' ? guestbookLayout : null;
+  const guestbookShell = new FakeElement('DIV', { classes: ['guestbook-shell'] });
+  guestbookShell.querySelector = (sel) => sel === '.guestbook-scroll' ? guestbookScroll : null;
+  let guestbookOpen = false;
+  const guestbookClose = new FakeElement('SPAN', { classes: ['guestbook-close-surface'], dataset: { glass: 'control' }, width: 44, height: 44, radius: '50%' });
+  guestbookClose._rect = { left: 310, top: 104, right: 354, bottom: 148, width: 44, height: 44 };
+  guestbookClose.closest = (sel) => {
+    if (sel === '.guestbook-shell') return guestbookShell;
+    if (sel === 'dialog:not([open])' && !guestbookOpen) return guestbookShell;
+    return null;
+  };
+
+  state.surfaces.push(searchClose, guestbookClose);
+
+  // Open search: dedicated capture created on searchInner, 50% radius resolves to 22px, theme-change refreshes it.
+  searchHidden = false;
+  state.mutate([{ attributeName: 'hidden', target: searchShell }]);
+  await state.flush();
+  assert.ok(state.calls.some(([name, target]) => name === 'createSceneCapture' && target === searchInner));
+  assert.ok(state.calls.some(([name, el, target]) => name === 'register' && el === searchClose && target === searchInner));
+  assert.equal(searchClose.dataset.webglPresented, 'true');
+  const searchMap = state.calls.findLast(([name]) => name === 'buildSquircleLensMap');
+  assert.deepEqual(searchMap.slice(1), [44, 44, 22]);
+  state.winEvents.get('site:theme-change')();
+  assert.equal(searchInner._lastEvent, 'input');
+
+  // Close search: overlay capture destroyed cleanly while main capture stays alive.
+  searchHidden = true;
+  state.mutate([{ attributeName: 'hidden', target: searchShell }]);
+  await state.flush();
+  assert.ok(state.calls.some(([name, target]) => name === 'capture.destroy' && target === searchInner));
+  assert.equal(searchClose.dataset.webglPresented, undefined);
+
+  // Open guestbook: dedicated capture on guestbookLayout presents WebGL while above cross-origin iframe.
+  guestbookOpen = true;
+  state.mutate([{ attributeName: 'open', target: guestbookShell }]);
+  await state.flush();
+  assert.ok(state.calls.some(([name, target]) => name === 'createSceneCapture' && target === guestbookLayout));
+  assert.equal(guestbookClose.dataset.webglPresented, 'true');
+
+  // Scroll cross-origin iframe behind close button: yields back to native CSS backdrop-filter.
+  iframe._rect = { left: 20, top: 90, right: 370, bottom: 630, width: 350, height: 540 };
+  guestbookScroll._listeners.get('scroll')?.();
+  await state.flush();
+  assert.equal(guestbookClose.dataset.webglPresented, undefined);
+
+  // Scroll back above iframe: WebGL refraction resumes immediately.
+  iframe._rect = { left: 20, top: 360, right: 370, bottom: 900, width: 350, height: 540 };
+  guestbookScroll._listeners.get('scroll')?.();
+  await state.flush();
+  assert.equal(guestbookClose.dataset.webglPresented, 'true');
+
+  // Close guestbook: overlay capture destroyed and scroll listener removed.
+  guestbookOpen = false;
+  state.mutate([{ attributeName: 'open', target: guestbookShell }]);
+  await state.flush();
+  assert.ok(state.calls.some(([name, target]) => name === 'capture.destroy' && target === guestbookLayout));
+  assert.equal(guestbookScroll._listeners.has('scroll'), false);
+  state.cleanup();
+});
+
+test('docked TOC keeps both toggle and panel static while overlay TOC attaches toggle', async () => {
+  const state = await setup();
+  let mode = 'dock';
+  const tocRoot = { getAttribute: (name) => name === 'data-mode' ? mode : null };
+  const tocToggle = new FakeElement('SPAN', { classes: ['article-toc-toggle-surface'], dataset: { glass: 'contents' }, width: 56, height: 56, radius: '999px' });
+  const tocPanel = new FakeElement('DIV', { classes: ['article-toc-panel-surface'], dataset: { glass: 'contents' }, width: 280, height: 420, radius: '28px' });
+  tocToggle.closest = (sel) => sel === '[data-article-toc]' ? tocRoot : null;
+  tocPanel.closest = (sel) => sel === '[data-article-toc]' ? tocRoot : null;
+
+  state.surfaces.push(tocToggle, tocPanel);
+  state.mutate([{ attributeName: 'data-mode', target: new FakeElement('DIV') }]);
+  await state.flush();
+  assert.equal(tocToggle.dataset.webglPresented, undefined);
+  assert.equal(tocPanel.dataset.webglPresented, undefined);
+
+  mode = 'overlay';
+  state.mutate([{ attributeName: 'data-mode', target: new FakeElement('DIV') }]);
+  await state.flush();
+  assert.equal(tocToggle.dataset.webglPresented, 'true');
+  assert.equal(tocPanel.dataset.webglPresented, 'true');
+
+  mode = 'dock';
+  state.mutate([{ attributeName: 'data-mode', target: new FakeElement('DIV') }]);
+  await state.flush();
+  assert.equal(tocToggle.dataset.webglPresented, undefined);
+  assert.equal(tocPanel.dataset.webglPresented, undefined);
   state.cleanup();
 });
