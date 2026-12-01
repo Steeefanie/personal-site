@@ -207,6 +207,41 @@ test('search attaches immediately on opening and releases on closing', async () 
   assert.equal(state.active.has(state.surfaces[0]), true);
 });
 
+test('a search panel sibling background and pinned close lens follow the search lifecycle', async () => {
+  const state = await setup();
+  let hidden = true;
+  let closing = false;
+  const owner = {};
+  const surface = glass => ({
+    dataset: { glass }, isConnected: true,
+    getClientRects: () => hidden ? [] : [{}],
+    closest: selector => (selector === '[hidden]' && hidden)
+      || (selector === '.is-closing' && closing) ? owner : null,
+  });
+  const background = surface('search');
+  const close = surface('control');
+  state.surfaces.push(background, close);
+  state.events.get('astro:page-load')(); state.flush();
+  assert.equal(state.active.has(background), false);
+  assert.equal(state.active.has(close), false);
+
+  hidden = false;
+  state.attributes.add('data-panel-open'); state.mutate();
+  assert.equal(state.active.has(background), true);
+  assert.equal(state.active.has(close), true);
+  assert.equal(state.calls.find(([call, element]) => call === 'attach' && element === background)[2].blur, 3);
+  assert.equal(state.calls.find(([call, element]) => call === 'attach' && element === close)[2].blur, 2);
+
+  const refreshes = () => state.calls.filter(([call, element]) => call === 'refresh' && [background, close].includes(element)).length;
+  const beforeClosing = refreshes();
+  closing = true; state.mutate(); state.flush();
+  assert.equal(refreshes(), beforeClosing);
+
+  hidden = true; closing = false; state.attributes.clear(); state.mutate(); state.flush();
+  assert.equal(state.active.has(background), false);
+  assert.equal(state.active.has(close), false);
+});
+
 test('light surfaces adapt edge lighting without overriding refraction geometry', async () => {
   const state = await setup();
   state.contents.dataset.open = 'true'; state.mutate(); state.flush();

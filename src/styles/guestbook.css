@@ -5,17 +5,17 @@ html.guestbook-open .top-chrome {
 .guestbook-dialog {
   position: fixed;
   z-index: 200;
-  inset: calc(var(--chrome-top) + var(--header-height) + 12px) auto auto 50%;
+  inset: calc(var(--overlay-viewport-top, 0px) + var(--chrome-top) + var(--header-height) + 12px) auto auto 50%;
   translate: -50% 0;
   width: min(800px, calc(100% - 48px));
   max-width: none;
-  height: calc(100dvh - var(--chrome-top) - var(--header-height) - 28px);
+  height: calc(var(--overlay-viewport-height, 100dvh) - var(--chrome-top) - var(--header-height) - 28px);
   max-height: none;
   padding: 0;
   margin: 0;
   overflow: hidden;
   border: 0;
-  border-radius: clamp(20px, 2vw, 28px);
+  border-radius: 28px;
   isolation: isolate;
   background: transparent;
   -webkit-backdrop-filter: none;
@@ -49,6 +49,7 @@ html.guestbook-open .top-chrome {
   z-index: 199;
   inset: 0;
   background: rgba(0, 0, 0, 0.12);
+  touch-action: none;
 }
 
 .guestbook-dialog:focus {
@@ -71,7 +72,7 @@ html.guestbook-open .top-chrome {
   position: absolute;
   z-index: 2;
   top: 24px;
-  right: calc(24px + var(--guestbook-scrollbar-width, 0px));
+  right: calc(24px + var(--overlay-scrollbar-width, 0px));
   isolation: isolate;
   display: grid;
   width: 44px;
@@ -151,7 +152,13 @@ html.guestbook-open .top-chrome {
   line-height: 1.2;
 }
 
-.guestbook-info h2 { font-size: var(--font-size-home-section-title); padding-right: 56px; }
+.guestbook-info h2 {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: var(--font-size-home-section-title);
+  padding-right: 56px;
+}
 
 .guestbook-info > p {
   margin: 20px 0 0;
@@ -224,17 +231,18 @@ html.guestbook-open .top-chrome {
 }
 
 @media (max-width: 760px) {
-  .guestbook-close { top: 20px; right: calc(20px + var(--guestbook-scrollbar-width, 0px)); }
+  .guestbook-close { top: 20px; right: calc(20px + var(--overlay-scrollbar-width, 0px)); }
   .guestbook-dialog {
-    inset: calc(var(--chrome-top) + var(--header-height) + 8px) 0 auto;
-    width: 100vw;
-    height: calc(100dvh - var(--chrome-top) - var(--header-height) - 8px);
+    inset: calc(var(--overlay-viewport-top, 0px) + var(--chrome-top) + var(--header-height) + 8px) 16px auto;
+    width: auto;
+    height: calc(var(--overlay-viewport-height, 100dvh) - var(--chrome-top) - var(--header-height) - 8px - var(--overlay-bottom-gap, max(16px, env(safe-area-inset-bottom))));
     max-height: none;
-    translate: none; border-radius: 28px 28px 0 0;
+    translate: none;
+    border-radius: 28px;
   }
   .guestbook-layout {
     width: calc(100% - 40px);
-    padding: 20px 0 max(24px, env(safe-area-inset-bottom));
+    padding: 20px 0 24px;
   }
 }
 

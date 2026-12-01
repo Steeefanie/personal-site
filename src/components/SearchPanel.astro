@@ -17,35 +17,39 @@ const scopes = [
 ] as const;
 ---
 
-<section id="search-panel" class="header-panel search-panel glass-surface glass-surface--panel" role="dialog" aria-modal="true" data-glass="search" data-panel="search" data-default-scope={defaultScope} aria-labelledby="search-panel-title" hidden>
-  <div class="site-shell panel-inner search-panel-inner">
-    <div class="search-panel-heading">
-      <h2><LocalizedText value={ui.common.search} /></h2>
-      <button class="utility-button glass-button" type="button" data-panel-close aria-label={text('关闭搜索', '關閉搜尋', 'Close search')[locale]}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
-      </button>
+<section id="search-panel" class="header-panel search-panel" role="dialog" aria-modal="true" data-panel="search" data-default-scope={defaultScope} aria-labelledby="search-panel-title" hidden>
+  <div class="search-panel-material glass-surface glass-surface--panel" data-glass="search" aria-hidden="true"></div>
+  <div class="search-panel-shell">
+    <button class="guestbook-close search-close" type="button" data-panel-close aria-label={text('关闭搜索', '關閉搜尋', 'Close search')[locale]}>
+      <span class="guestbook-close-surface glass-surface" data-glass="control" aria-hidden="true"></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
+    </button>
+    <div class="site-shell panel-inner search-panel-inner" data-scroll-lock-allow>
+      <div class="search-panel-heading">
+        <h2><LocalizedText value={ui.common.search} /></h2>
+      </div>
+      <div class="search-field-wrap">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.75" cy="10.75" r="6.75" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m15.7 15.7 4.05 4.05" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <label id="search-panel-title" class="sr-only" for="site-search"><LocalizedText value={ui.search.label} /></label>
+        <input
+          id="site-search"
+          type="search"
+          autocomplete="off"
+          aria-autocomplete="list"
+          aria-controls="search-results"
+          placeholder={ui.search.placeholder[locale]}
+        />
+      </div>
+      <div class="filter-options search-scopes glass-control" role="group" aria-label={ui.common.searchSection[locale]}>
+        {scopes.map((scope) => (
+          <button type="button" class="filter-chip" data-search-scope={scope.id} aria-pressed={scope.id === defaultScope ? 'true' : 'false'}>
+            <LocalizedText value={scope.label} />
+          </button>
+        ))}
+      </div>
+      <p id="search-status" class="search-status" aria-live="polite"></p>
+      <ol id="search-results" class="search-results" role="listbox" aria-label={ui.common.searchResults[locale]}></ol>
     </div>
-    <div class="search-field-wrap">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.75" cy="10.75" r="6.75" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m15.7 15.7 4.05 4.05" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-      <label id="search-panel-title" class="sr-only" for="site-search"><LocalizedText value={ui.search.label} /></label>
-      <input
-        id="site-search"
-        type="search"
-        autocomplete="off"
-        aria-autocomplete="list"
-        aria-controls="search-results"
-        placeholder={ui.search.placeholder[locale]}
-      />
-    </div>
-    <div class="filter-options search-scopes glass-control" role="group" aria-label={ui.common.searchSection[locale]}>
-      {scopes.map((scope) => (
-        <button type="button" class="filter-chip" data-search-scope={scope.id} aria-pressed={scope.id === defaultScope ? 'true' : 'false'}>
-          <LocalizedText value={scope.label} />
-        </button>
-      ))}
-    </div>
-    <p id="search-status" class="search-status" aria-live="polite"></p>
-    <ol id="search-results" class="search-results" role="listbox" aria-label={ui.common.searchResults[locale]}></ol>
   </div>
 </section>
 
@@ -64,6 +68,12 @@ const scopes = [
   }
 
   const panel = document.querySelector<HTMLElement>('[data-panel="search"]');
+  const inner = panel?.querySelector<HTMLElement>('.search-panel-inner');
+  const alignCloseButton = () => {
+    if (!panel || !inner) return;
+    panel.style.setProperty('--overlay-scrollbar-width', `${inner.offsetWidth - inner.clientWidth}px`);
+  };
+  if (inner) new ResizeObserver(alignCloseButton).observe(inner);
   const input = panel?.querySelector<HTMLInputElement>('#site-search');
   const results = panel?.querySelector<HTMLOListElement>('#search-results');
   const status = panel?.querySelector<HTMLElement>('#search-status');
@@ -211,9 +221,11 @@ const scopes = [
   window.addEventListener('site:panel-opened', (event) => {
     if ((event as CustomEvent).detail?.panel !== 'search') return;
     panel?.removeAttribute('data-keyboard-focus');
+    if (inner) inner.scrollTop = 0;
+    alignCloseButton();
     const candidate = panel?.dataset.defaultScope;
     selectScope(candidate === 'blog' || candidate === 'projects' || candidate === 'recipes' ? candidate : 'all');
-    requestAnimationFrame(() => input?.focus());
+    requestAnimationFrame(() => input?.focus({ preventScroll: true }));
     void renderResults();
     void loadIndex();
   });

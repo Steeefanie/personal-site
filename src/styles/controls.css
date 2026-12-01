@@ -38,7 +38,6 @@
   body .fe-page .fe-app button:not(:disabled):hover:where(:root:not([data-input-modality='touch']) *) { filter: none; }
   body .listing-pagination .pagination-button,
   body .listing-filters .text-button,
-  body .search-panel-heading .glass-button,
   body .service-page .upload-icon {
     background: var(--glass-tint);
     box-shadow: var(--glass-selection-shadow);
@@ -164,7 +163,6 @@
     }
   }
 
-  .search-panel.glass-surface { box-shadow: var(--hyalite-edge, var(--glass-selection-shadow)), var(--shadow-overlay); }
   .search-field-wrap { border: 0; background: var(--glass-tint); box-shadow: var(--glass-selection-shadow); }
   .search-field-wrap:focus-within { outline: none; }
   .search-panel[data-keyboard-focus] .search-field-wrap:focus-within { outline: 2px solid var(--muted); outline-offset: 2px; }
@@ -172,7 +170,6 @@
   .search-field-wrap input:focus-visible { outline: none; box-shadow: none; }
   .search-scopes.glass-control { border: 0; background: var(--glass-tint); box-shadow: var(--glass-selection-shadow); }
   .search-result-link:is(:hover:where(:root:not([data-input-modality='touch']) *), .is-active) { background: var(--glass-tint); }
-  .search-panel .utility-button { padding: 0; }
 
   .footer-inner { flex-direction: row; align-items: center; justify-content: space-between; }
   .footer-language { position: relative; margin-left: auto; }
@@ -217,7 +214,6 @@
     body .fe-page .fe-app .confirmation-dialog { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
     body :is(.service-page, .fe-page) .radio-slider-group, body .service-page .size-input { background: var(--surface); }
     body .listing-pagination .pagination-button, body .listing-filters .text-button,
-    body .search-panel-heading .glass-button,
     body .guestbook-close, body .service-page .upload-icon,
     body .service-page :is(.side-switch, .mode-option) input:checked + span,
     body .fe-page .fe-options input:checked + span,
@@ -233,7 +229,6 @@
     body :is(.service-page, .fe-page) .radio-slider-group, body .service-page .size-input { background: Canvas; border: 1px solid ButtonText; box-shadow: none; }
     body :is(.service-page, .fe-page) .radio-slider-group > .selection-slider { background: Highlight; box-shadow: none; }
     body .listing-pagination .pagination-button, body .listing-filters .text-button,
-    body .search-panel-heading .glass-button,
     body .guestbook-close, body .service-page .upload-icon,
     body .service-page :is(.side-switch, .mode-option) input:checked + span,
     body .fe-page .fe-options input:checked + span,
@@ -242,6 +237,7 @@
     .header-utilities .utility-button, body .hero-note.glass-surface, body .services-section .service-card-icon {
       background: Canvas; color: CanvasText; border: 1px solid ButtonText; box-shadow: none;
     }
+    body .guestbook-close-surface { border: 0; }
     body :is(.service-page, .fe-page) .radio-slider-group input:checked + span,
     body .fe-page .fe-options input:checked + span { background: Highlight; color: HighlightText; }
   }

@@ -40,8 +40,8 @@ const eligible = (element: HTMLElement) => {
     return !header?.classList.contains('is-hidden') && chrome?.getAttribute('data-panel-open') !== 'search';
   }
   if (element.dataset.glass === 'dialog') return element.hasAttribute?.('open') || !!element.closest?.('dialog[open]');
-  if (element.dataset.glass === 'search') return chrome?.getAttribute('data-panel-open') === 'search' && !element.hidden;
-  if (element.dataset.glass === 'control' || element.dataset.glass === 'menu') return true;
+  if (element.dataset.glass === 'search') return chrome?.getAttribute('data-panel-open') === 'search' && !element.hidden && !element.closest?.('[hidden]');
+  if (element.dataset.glass === 'control' || element.dataset.glass === 'menu') return !element.closest?.('[hidden]');
   if (!contents || contents.dataset.resizing === 'true' || contents.dataset.mode === 'dock') return false;
   if (element.classList.contains('article-toc-toggle-surface')) {
     return true;

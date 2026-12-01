@@ -29,7 +29,7 @@ const locale = localeFromPathname(Astro.url.pathname);
         <path d="M6 6L18 18M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
       </svg>
     </button>
-    <div class="guestbook-scroll">
+    <div class="guestbook-scroll" data-scroll-lock-allow>
       <div class="guestbook-layout">
         <aside class="guestbook-info">
           <h2 id="guestbook-title"><LocalizedText value={ui.guestbook.title} /></h2>
@@ -58,7 +58,7 @@ onPageLoad((scope) => {
   const scroll = dialog?.querySelector<HTMLElement>('.guestbook-scroll');
   const alignCloseButton = () => {
     if (!dialog || !scroll) return;
-    dialog.style.setProperty('--guestbook-scrollbar-width', `${scroll.offsetWidth - scroll.clientWidth}px`);
+    dialog.style.setProperty('--overlay-scrollbar-width', `${scroll.offsetWidth - scroll.clientWidth}px`);
   };
   const scrollbarObserver = new ResizeObserver(alignCloseButton);
   if (scroll) scrollbarObserver.observe(scroll);

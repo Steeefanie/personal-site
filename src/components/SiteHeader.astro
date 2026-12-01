@@ -103,7 +103,7 @@ const navItems = [
   const lockSearchScroll = () => {
     lockPageScroll('search');
     document.querySelector<HTMLElement>('[data-search-backdrop]')?.removeAttribute('hidden');
-    document.querySelectorAll<HTMLElement>('main, body > footer').forEach((element) => {
+    document.querySelectorAll<HTMLElement>('#main-content, body > footer').forEach((element) => {
       if (!searchBackgroundState.has(element)) searchBackgroundState.set(element, element.inert);
       element.inert = true;
     });
