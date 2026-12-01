@@ -1,27 +1,10 @@
 import { onPageLoad } from './page-lifecycle';
+import { buildSquircleLensMap, GLASS_REFRACTION, webglBlur } from '../lib/glass-map';
 import { glassBlur, glassEngine, hasStaticGlassBackground } from '../lib/glass-policy';
 
 const SOLID_QUERY = '(prefers-reduced-transparency: reduce), (forced-colors: active), (prefers-contrast: more)';
 const GLASS_CLASSES = ['is-closing', 'is-hidden', 'glass-surface--static'];
 const MAX_DIRECT_CONTEXTS = 6;
-
-// Upstream buildNativeMap(..., compact=true) computes size = clamp(64..512, ceil(max(w, h) * 0.75))
-// and fills quadrants 0..(size >> 1)-1 and mirrored size-1..(size >> 1)+1. When size is odd,
-// the center row and column (size >> 1) stay RGBA(0,0,0,0), creating a crosshair seam.
-// Scale the map's input dimensions proportionally until compact size is even (keeping exact aspect/radius ratios).
-const compactMapSize = (side: number) => Math.max(64, Math.min(512, Math.ceil(side * 0.75)));
-const evenCompactMapDimensions = (width: number, height: number, radius: number) => {
-  const maxSide = Math.max(width, height);
-  if (compactMapSize(maxSide) % 2 === 0) return { width, height, radius };
-  let evenSide = maxSide + 1;
-  while (compactMapSize(evenSide) % 2 !== 0) evenSide += 1;
-  const ratio = evenSide / maxSide;
-  return {
-    width: width >= height ? evenSide : width * ratio,
-    height: height >= width ? evenSide : height * ratio,
-    radius: radius * ratio,
-  };
-};
 
 const hasClassToken = (value: string | null, token: string) =>
   !!value && value.trim().split(/\s+/).includes(token);
@@ -209,19 +192,22 @@ onPageLoad((scope) => {
         const height = Math.max(1, Math.round(box.height));
         const rawRadius = parseFloat(getComputedStyle(surface).borderTopLeftRadius) || 28;
         const radius = Math.round(Math.min(width / 2, height / 2, rawRadius) * 2) / 2;
-        return { width, height, radius, key: `${width}:${height}:${radius}` };
+        const dpr = Math.min(window.devicePixelRatio || 1, 3);
+        return { width, height, radius, dpr, key: `${width}:${height}:${radius}:${dpr}` };
       };
-      const options = ({ width, height, radius }: ReturnType<typeof measure>) => {
-        const lens = lib.resolveLensOptions('material', { strength: 0.16, bend: 0.7, bendWidth: 0.22 });
-        const mapDims = evenCompactMapDimensions(width, height, radius);
+      const options = ({ width, height, radius, dpr }: ReturnType<typeof measure>) => {
+        const lens = buildSquircleLensMap(width, height, radius);
+        const cssBlur = glassBlur(surface.dataset.glass, surface.classList.contains('article-toc-toggle-surface'));
         return {
-          map: lib.buildNativeMap(mapDims.width, mapDims.height, mapDims.radius, 'material', lens, false, true),
-          scale: Math.hypot(width, height) / Math.SQRT2 * lens.strength,
-          dispersion: 0.16,
+          map: lens.map,
+          scale: lens.scale,
+          neutralPoint: lens.neutralPoint,
+          dispersion: GLASS_REFRACTION.dispersion * 2,
+          additiveDispersion: true,
           specular: 0,
           classic: false,
           radius,
-          blur: glassBlur(surface.dataset.glass, surface.classList.contains('article-toc-toggle-surface')),
+          blur: webglBlur(cssBlur, dpr),
           saturation: 100,
         };
       };

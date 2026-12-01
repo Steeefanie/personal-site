@@ -306,6 +306,10 @@ src/assets/projects/fuse-bead-pattern-generator/
 
 以图片 URL 为键，记录压缩图片 Alpha 通道不为 0 的左右边界占画布宽度的比例。详情页使用它去除两侧透明留白占位。替换 WebP 后需要重新计算，三语言共用一份数据。
 
+#### `src/lib/glass-policy.ts` 与 `src/lib/glass-map.ts`
+
+`glass-policy.ts` 统一判定浏览器材质引擎、2px/3px 目标模糊度与纯色背景静态控件排除规则；`glass-map.ts` 为 WebKit WebGL 路径生成与 Chromium Hyalite 匹配的 squircle 斯涅尔折射位移图及按设备像素比校准的模糊值。
+
 ### 4.8 `src/styles/`：全站视觉规则
 
 - `tokens.css`：颜色、字体、字号、间距等设计变量，是设计系统在代码中的基础。

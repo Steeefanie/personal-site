@@ -9,6 +9,8 @@ const source = stripTypeScriptTypes(readFileSync(new URL('../src/scripts/webgl-g
   .replace(/import\.meta\.env\.DEV/g, 'false');
 const policySource = stripTypeScriptTypes(readFileSync(new URL('../src/lib/glass-policy.ts', import.meta.url), 'utf8'));
 const { glassBlur, glassEngine, hasStaticGlassBackground } = await import(`data:text/javascript;base64,${Buffer.from(policySource).toString('base64')}`);
+const mapSource = stripTypeScriptTypes(readFileSync(new URL('../src/lib/glass-map.ts', import.meta.url), 'utf8'));
+const { GLASS_REFRACTION, webglBlur } = await import(`data:text/javascript;base64,${Buffer.from(mapSource).toString('base64')}`);
 
 class FakeElement {
   constructor(tagName = 'DIV', { classes = [], dataset = {}, width = 200, height = 56, radius = '28px' } = {}) {
@@ -79,6 +81,16 @@ async function setup({ failDirect = false, failMap = false, solid = false } = {}
   const head = new FakeElement('HEAD');
   const body = new FakeElement('BODY');
   const media = { matches: solid, addEventListener(_t, fn) { this.listeners.push(fn); }, removeEventListener() {}, listeners: [] };
+  const buildSquircleLensMap = (width, height, radius) => {
+    calls.push(['buildSquircleLensMap', width, height, radius]);
+    if (failMap) throw new Error('map generation failed');
+    return {
+      map: `squircle:${width}x${height}:${radius}`,
+      scale: 64,
+      maxDisplacement: 32,
+      neutralPoint: GLASS_REFRACTION.neutralPoint,
+    };
+  };
   const lib = {
     createSceneCapture(target, options) {
       calls.push(['createSceneCapture', target, options]);
@@ -90,12 +102,6 @@ async function setup({ failDirect = false, failMap = false, solid = false } = {}
         },
         destroy() { calls.push(['capture.destroy']); },
       };
-    },
-    resolveLensOptions: (_preset, overrides) => ({ strength: 0.16, ...overrides }),
-    buildNativeMap(...args) {
-      calls.push(['buildNativeMap', ...args]);
-      if (failMap) throw new Error('map generation failed');
-      return `map:${args[0]}x${args[1]}:${args[5]}:${args[6]}`;
     },
     createWebGLEngine(surface, _holder, _canvas, options, onStatus, _plugin, _disableBitmap, presenter) {
       calls.push(['createWebGLEngine', surface, options, Boolean(presenter)]);
@@ -111,6 +117,7 @@ async function setup({ failDirect = false, failMap = false, solid = false } = {}
   };
   const windowObj = {
     SimpleGlassPreview: lib,
+    devicePixelRatio: 2,
     innerHeight: 900,
     addEventListener(type, fn) { winEvents.set(type, fn); },
     removeEventListener(type) { winEvents.delete(type); },
@@ -162,6 +169,9 @@ async function setup({ failDirect = false, failMap = false, solid = false } = {}
     MutationObserver: Observer,
     ResizeObserver: Observer,
     onPageLoad,
+    buildSquircleLensMap,
+    GLASS_REFRACTION,
+    webglBlur,
     glassBlur,
     glassEngine,
     hasStaticGlassBackground,
@@ -184,43 +194,38 @@ async function setup({ failDirect = false, failMap = false, solid = false } = {}
   return { calls, surfaces, winEvents, flush, mutate: (records) => mutationCb?.(records), cleanup: () => pageCleanup?.() };
 }
 
-test('WebKit glass disables webfont inlining, uses compact maps, and renders directly per panel', async () => {
+test('WebKit glass disables webfont inlining, builds squircle Snell maps, and renders directly per panel', async () => {
   const state = await setup();
   const captureCall = state.calls.find(([name]) => name === 'createSceneCapture');
   assert.ok(captureCall);
   assert.equal(captureCall[2].fontEmbedCSS, '');
 
-  const mapCalls = state.calls.filter(([name]) => name === 'buildNativeMap');
+  const mapCalls = state.calls.filter(([name]) => name === 'buildSquircleLensMap');
   assert.equal(mapCalls.length, 2);
-  assert.deepEqual(mapCalls[0].slice(1, 3), [360, 56]);
-  assert.equal(mapCalls[0][6], false);
-  assert.equal(mapCalls[0][7], true);
-  // 307px wide capsule would yield odd compact map size ceil(307 * 0.75) = 231,
-  // leaving center row/col unfilled; dimensions must scale proportionally to an even size (232).
-  const compactSize = (w, h) => Math.max(64, Math.min(512, Math.ceil(Math.max(w, h) * 0.75)));
-  for (const call of mapCalls) {
-    assert.equal(compactSize(call[1], call[2]) % 2, 0);
-  }
-  assert.equal(mapCalls[1][1], 309);
-  assert.ok(Math.abs(mapCalls[1][1] / mapCalls[1][2] - 307 / 56) < 1e-9);
+  assert.deepEqual(mapCalls[0].slice(1), [360, 56, 28]);
+  assert.deepEqual(mapCalls[1].slice(1), [307, 56, 28]);
 
   const engineCalls = state.calls.filter(([name]) => name === 'createWebGLEngine');
   assert.equal(engineCalls.length, 2);
   assert.equal(engineCalls[0][3], true);
   assert.equal(engineCalls[1][3], true);
   assert.equal(engineCalls[1][2].radius, 28);
-  assert.equal(engineCalls[1][2].scale, Math.hypot(307, 56) / Math.SQRT2 * 0.16);
+  assert.equal(engineCalls[1][2].scale, 64);
+  assert.equal(engineCalls[1][2].neutralPoint, GLASS_REFRACTION.neutralPoint);
+  assert.equal(engineCalls[1][2].additiveDispersion, true);
+  assert.equal(engineCalls[1][2].dispersion, GLASS_REFRACTION.dispersion * 2);
+  assert.equal(engineCalls[1][2].blur, webglBlur(2, 2));
   assert.equal(state.surfaces[0].dataset.webglPresented, 'true');
   state.cleanup();
 });
 
-test('compact map adjustments keep square surfaces exactly square', async () => {
+test('WebKit glass preserves exact square geometry when surfaces resize', async () => {
   const state = await setup();
   state.surfaces[0]._rect = { width: 123, height: 123 };
   state.winEvents.get('transitionend')({ target: state.surfaces[0] });
   await state.flush();
-  const mapCall = state.calls.findLast(([name]) => name === 'buildNativeMap');
-  assert.deepEqual(mapCall.slice(1, 3), [125, 125]);
+  const mapCall = state.calls.findLast(([name]) => name === 'buildSquircleLensMap');
+  assert.deepEqual(mapCall.slice(1), [123, 123, 28]);
   state.cleanup();
 });
 
@@ -236,7 +241,7 @@ test('WebKit glass falls back to shared canvas when direct context creation fail
 
 test('WebKit glass retains CSS material when map generation fails', async () => {
   const state = await setup({ failMap: true });
-  assert.equal(state.calls.filter(([name]) => name === 'buildNativeMap').length, 2);
+  assert.equal(state.calls.filter(([name]) => name === 'buildSquircleLensMap').length, 2);
   assert.equal(state.calls.some(([name]) => name === 'createWebGLEngine'), false);
   assert.equal(state.surfaces[0].dataset.webglPresented, undefined);
   state.cleanup();

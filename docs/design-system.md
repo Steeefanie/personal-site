@@ -951,7 +951,7 @@ Recipe 详情页顺序：
 
 Chromium 保留本地 Hyalite 0.5.0 原折射；WebKit 默认启用本地 simple-liquid-glass 5.6.0 WebGL 材质，其他引擎不启用折射。所有引擎保留高光、中性遮罩和阴影；加载失败恢复完整 CSS 材质。图标和一级小控件使用2px模糊，菜单、展开目录、搜索和弹窗使用3px；两种引擎的参数与 CSS 后备一致。纯色背景上的关于我、联系/GitHub、在线入口、翻页、工具及问卷按钮不设置 backdrop-filter，也不挂接折射。
 
-WebGL 由 src/scripts/webgl-glass.ts 管理。按 data-glass 标记接入可见背景，关闭、隐藏或离页时释放；公共上栏仍保持原有局部导航机制。背景在浏览器本地分块缓存，预算24MiB，覆盖 main-content 内标题、摘要、标签、正文及页脚，不上传截图。缓存提供器增加可选 sections 选择器，避免把整个长文缩成单张图片；上游光学实现不变，补丁及 MIT 声明随 vendor 保存。较大浮层的内容位于装饰画布上方，WebGL 就绪时关闭后备底层绘制，只保留一套遮罩、高光及阴影。
+WebGL 由 `src/scripts/webgl-glass.ts` 管理，光学参数与位移贴图由 `src/lib/glass-map.ts` 生成，不改动上游 `public/vendor/simple-liquid-glass/simple-liquid-glass-5.6.0.js`。为消除上游 `buildNativeMap` 在 8-bit 通道截断导致的折射环分界线，项目按 Hyalite 0.5.0 的 squircle 斯涅尔（Snell）折射公式独立生成连续单调位移图（`bevel: 37`、`thickness: 59`、`slope: 2.7`、`nGlass: 1.5`、`neutralPoint: 128/255`，像素上限 `131072` 并带 64 项 LRU 缓存），通过固定像素色散（`additiveDispersion: true`、`dispersion: 1.6`）和按 `devicePixelRatio` 校准的 `webglBlur(cssBlur, dpr)` 反推 `simple-liquid-glass` 六遍半分辨率高斯模糊（每单位约 `4.138129` 物理像素并扣除 `0.85` 半分辨率方差），使 1×—3× 屏上的 WebKit 模糊度与折射过渡贴合 Chromium Hyalite。按 `data-glass` 标记接入可见背景，关闭、隐藏或离页时释放；公共上栏仍保持原有局部导航机制。背景在浏览器本地分块缓存，预算24MiB，覆盖 `main-content` 内标题、摘要、标签、正文及页脚，不上传截图。缓存提供器增加可选 `sections` 选择器，避免把整个长文缩成单张图片；上游补丁及 MIT 声明随 vendor 保存。较大浮层的内容位于装饰画布上方，WebGL 就绪时关闭后备底层绘制，只保留一套遮罩、高光及阴影。
 
 窄屏食谱分类与视图切换同一行；分类可横向滑动，为右侧视图控件预留106px及12px间距。吸顶时仍遵循与上栏图标组避让的既有规则。
 
