@@ -1,4 +1,4 @@
-const giscusThemeVersion = '20261201-4';
+const giscusThemeVersion = '20261202-1';
 
 export const giscusConfig = {
   repo: 'Steeefanie/steeefanie-comments',

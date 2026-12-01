@@ -100,33 +100,50 @@ html body main .gsc-main .gsc-comment-box-tabs {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 8px 12px 0 !important;
+  padding: 12px 12px 0 !important;
   border: 0 !important;
   background: transparent !important;
 }
 
-html body main .gsc-main .gsc-comment-box-tabs > div {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 !important;
+html body main .gsc-main .gsc-comment-box-tabs > div:first-child {
+  position: relative;
+  isolation: isolate;
+  display: inline-grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  width: max-content;
+  max-width: 100%;
+  height: 44px;
+  min-height: 44px;
+  padding: 4px 9px !important;
   margin: 0 !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  overflow: hidden;
+  --comment-tab-index: 0;
 }
 
 html body main .gsc-main .gsc-comment-box-tabs button {
   position: relative;
-  height: 44px;
-  min-height: 44px;
-  padding: 10px 18px !important;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 15px !important;
   margin: 0 !important;
   border: 0 !important;
   border-radius: 999px !important;
   background: transparent !important;
   box-shadow: none !important;
-  color: var(--color-fg-muted) !important;
+  color: var(--color-fg-default) !important;
   font-size: 0.8rem;
   font-weight: 500;
-  line-height: 20px;
+  line-height: 1;
+  white-space: nowrap;
+  transition: color 150ms ease;
 }
 
 html body main .gsc-main .gsc-comment-box-tabs .gsc-comment-box-md-toolbar {
@@ -289,23 +306,14 @@ html body main .gsc-main :is(.gsc-comment-box, .gsc-comment > div) {
 html body main .gsc-main :is(.gsc-comment-box-tabs, .gsc-comment-box-bottom) { border: 0 !important; }
 
 html body main .gsc-main .gsc-comment-box-tabs button.color-text-primary {
-  isolation: isolate;
   color: var(--color-accent-fg) !important;
   background: transparent !important;
   box-shadow: none !important;
 }
-html body main .gsc-main .gsc-comment-box-tabs button.color-text-primary::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 6px 4px;
-  border-radius: 999px;
-  background: var(--comment-selected);
-  box-shadow: var(--comment-highlight);
-  pointer-events: none;
-}
 html body main .gsc-main .gsc-comment-box-tabs button.color-text-primary::after { display: none; }
-html body main .gsc-main :is(.btn, .btn-primary, .gsc-right-header.BtnGroup) {
+html body main .gsc-main :is(.btn, .btn-primary),
+html body main .gsc-main .gsc-right-header.BtnGroup,
+html body main .gsc-main .gsc-comment-box-tabs > div:first-child {
   min-height: 44px;
   border: 0 !important;
   border-radius: 999px !important;
@@ -326,57 +334,79 @@ html body main .gsc-main .gsc-comment-box.gsc-comment-box-is-reply {
   border-radius: var(--comment-reply-radius) !important;
 }
 @media (forced-colors: active) {
-  html body main .gsc-main :is(.gsc-comment-box, .gsc-comment > div, .btn, .gsc-right-header.BtnGroup) { background: Canvas !important; color: CanvasText !important; border: 1px solid ButtonText !important; box-shadow: none !important; }
+  html body main .gsc-main :is(.gsc-comment-box, .gsc-comment > div, .btn, .gsc-right-header.BtnGroup, .gsc-comment-box-tabs > div:first-child) { background: Canvas !important; color: CanvasText !important; border: 1px solid ButtonText !important; box-shadow: none !important; }
 }
 
 html body main { --comment-slider-expansion: 0px; --comment-slider-bg: rgb(0 0 0 / .07); }
 
-/* Sorting uses one physical thumb, including inside the cross-origin widget. */
+/* Sorting and editor tabs share one Tier-2 overhang slider inside the cross-origin widget:
+   padding 4px 9px + gap 0 + item padding 15px (13px narrow) yields exact P=20/S=10 (18/8)
+   with thumb width = calc(50% + 1px) and travel = calc(100% - 10px). */
 html body main .gsc-main .gsc-right-header.BtnGroup {
   position: relative; isolation: isolate; display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px;
+  grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0;
   min-height: 44px; height: 44px;
-  padding: 4px; margin: 0; list-style: none;
+  padding: 4px 9px; margin: 0; list-style: none;
   --comment-sort-index: 0;
 }
-html body main .gsc-main .gsc-right-header.BtnGroup::before {
+html body main .gsc-main .gsc-right-header.BtnGroup::before,
+html body main .gsc-main .gsc-comment-box-tabs > div:first-child::before {
   content: ''; position: absolute; z-index: 0; pointer-events: none;
   left: calc(4px - var(--comment-slider-expansion)); top: calc(4px - var(--comment-slider-expansion));
-  width: calc((100% - 12px) / 2 + 2 * var(--comment-slider-expansion));
+  width: calc(50% + 1px + 2 * var(--comment-slider-expansion));
   height: calc(36px + 2 * var(--comment-slider-expansion));
   border-radius: 999px; background: var(--comment-slider-bg);
   box-shadow: var(--comment-highlight);
-  transform: translateX(calc(var(--comment-sort-index) * (100% + 4px - 2 * var(--comment-slider-expansion))));
-  transition: transform 240ms cubic-bezier(.2,.8,.2,1);
+  transition: transform 320ms cubic-bezier(.34, 1.35, .64, 1);
+}
+html body main .gsc-main .gsc-right-header.BtnGroup::before {
+  transform: translateX(calc(var(--comment-sort-index) * (100% - 10px - 2 * var(--comment-slider-expansion))));
+}
+html body main .gsc-main .gsc-comment-box-tabs > div:first-child::before {
+  transform: translateX(calc(var(--comment-tab-index) * (100% - 10px - 2 * var(--comment-slider-expansion))));
 }
 html body main .gsc-main .gsc-right-header:has(.BtnGroup-item:nth-child(2)[aria-current='true']) { --comment-sort-index: 1; }
-html body main .gsc-main .gsc-right-header:has(.BtnGroup-item:nth-child(1):hover) { --comment-sort-index: 0; }
-html body main .gsc-main .gsc-right-header:has(.BtnGroup-item:nth-child(2):hover) { --comment-sort-index: 1; }
+html body main .gsc-main .gsc-comment-box-tabs > div:first-child:has(> button:nth-child(2).color-text-primary) { --comment-tab-index: 1; }
+@media (hover: hover) and (pointer: fine) {
+  html body main .gsc-main .gsc-right-header:has(.BtnGroup-item:nth-child(1):hover) { --comment-sort-index: 0; }
+  html body main .gsc-main .gsc-right-header:has(.BtnGroup-item:nth-child(2):hover) { --comment-sort-index: 1; }
+  html body main .gsc-main .gsc-comment-box-tabs > div:first-child:has(> button:nth-child(1):hover) { --comment-tab-index: 0; }
+  html body main .gsc-main .gsc-comment-box-tabs > div:first-child:has(> button:nth-child(2):hover) { --comment-tab-index: 1; }
+}
 html body main .gsc-main .gsc-right-header .BtnGroup-item {
   position: relative; z-index: 1; min-width: 0;
   background: transparent !important; box-shadow: none !important;
 }
-html body main .gsc-main .gsc-right-header .btn,
-html body main .gsc-main .gsc-right-header .btn:is(:hover, :focus-visible) {
-  display: flex; align-items: center; justify-content: center; width: 100%; height: 36px; min-height: 36px; padding: 0 14px;
-  border-radius: 999px !important; font-size: .8rem; font-weight: 500; line-height: 1;
+html body main .gsc-main .gsc-right-header.BtnGroup .BtnGroup-item > .btn,
+html body main .gsc-main .gsc-right-header.BtnGroup .BtnGroup-item > .btn:is(:hover, :focus-visible) {
+  display: flex; align-items: center; justify-content: center; width: 100%; height: 36px; min-height: 36px; padding: 0 15px;
+  border: 0 !important; border-radius: 999px !important; font-size: .8rem; font-weight: 500; line-height: 1; white-space: nowrap;
   background: transparent !important; box-shadow: none !important;
   color: var(--color-fg-default) !important;
 }
-html body main .gsc-main .gsc-right-header .BtnGroup-item[aria-current='true'] .btn { color: var(--color-accent-fg) !important; }
+html body main .gsc-main .gsc-right-header.BtnGroup .BtnGroup-item[aria-current='true'] > .btn { color: var(--color-accent-fg) !important; }
+
+@media (max-width: 480px) {
+  html body main .gsc-main .gsc-right-header.BtnGroup .BtnGroup-item > .btn,
+  html body main .gsc-main .gsc-right-header.BtnGroup .BtnGroup-item > .btn:is(:hover, :focus-visible),
+  html body main .gsc-main .gsc-comment-box-tabs button { padding: 0 13px !important; }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  html body main .gsc-main .gsc-right-header.BtnGroup::before { transition: none; }
+  html body main .gsc-main .gsc-right-header.BtnGroup::before,
+  html body main .gsc-main .gsc-comment-box-tabs > div:first-child::before { transition: none; }
 }
 @media (forced-colors: active) {
-  html body main .gsc-main .gsc-right-header.BtnGroup::before { background: Highlight; box-shadow: none; }
+  html body main .gsc-main .gsc-right-header.BtnGroup::before,
+  html body main .gsc-main .gsc-comment-box-tabs > div:first-child::before { background: Highlight; box-shadow: none; }
 }
 @supports (corner-shape: superellipse(1.08)) {
-  html body main .gsc-main .gsc-right-header.BtnGroup {
+  html body main .gsc-main .gsc-right-header.BtnGroup,
+  html body main .gsc-main .gsc-comment-box-tabs > div:first-child {
     corner-shape: superellipse(1.08);
   }
   html body main .gsc-main .gsc-right-header.BtnGroup::before,
-  html body main .gsc-main .gsc-comment-box-tabs button.color-text-primary::before {
+  html body main .gsc-main .gsc-comment-box-tabs > div:first-child::before {
     corner-shape: superellipse(1.10);
   }
 }

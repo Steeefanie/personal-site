@@ -7,18 +7,18 @@ onPageLoad((scope) => {
   let timer = 0;
   let restoring = false;
   const hover = matchMedia('(hover: hover) and (pointer: fine)');
-  const close = (restore = false) => {
+  const close = (restore = false, immediately = false) => {
     clearTimeout(timer);
     trigger.setAttribute('aria-expanded', 'false');
     if (panel.hidden) return;
     const finish = () => { panel.hidden = true; panel.classList.remove('is-closing'); };
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) finish();
+    if (immediately || matchMedia('(prefers-reduced-motion: reduce)').matches) finish();
     else { panel.classList.add('is-closing'); timer = window.setTimeout(finish, 180); }
     if (restore) { restoring = true; trigger.focus({ preventScroll: true }); restoring = false; }
   };
   const open = () => {
     clearTimeout(timer);
-    window.dispatchEvent(new CustomEvent('site:close-panels'));
+    window.dispatchEvent(new CustomEvent('site:close-panels', { detail: { source: 'language' } }));
     panel.classList.remove('is-closing');
     panel.hidden = false;
     panel.style.removeProperty('width');
@@ -35,7 +35,12 @@ onPageLoad((scope) => {
   root.addEventListener('pointerleave', () => { if (hover.matches) timer = window.setTimeout(() => close(), 150); });
   scope.onWindow('pointerdown', (event) => { if (!root.contains(event.target as Node)) close(); });
   scope.onWindow('keydown', (event) => { if (event.key === 'Escape' && !panel.hidden) { event.preventDefault(); close(true); } });
+  scope.onWindow('site:panel-opening', () => close());
   scope.onWindow('site:panel-opened', () => close());
+  scope.onWindow('site:close-panels', (event) => {
+    const detail = (event as CustomEvent<{ source?: string; immediately?: boolean }>).detail;
+    if (detail?.source !== 'language') close(false, detail?.immediately === true);
+  });
   scope.cleanup(() => clearTimeout(timer));
   root.querySelectorAll<HTMLAnchorElement>('[data-language-option]').forEach((link) => {
     link.addEventListener('click', (event) => {

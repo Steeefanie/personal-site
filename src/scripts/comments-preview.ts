@@ -33,7 +33,7 @@ export async function mountCommentsPreview(root: HTMLElement, cleanup: (callback
     <p class="preview-note">本地模拟 · 示例留言，不会发布或保存到 GitHub；刷新后清除。</p>
     <div class="gsc-main">
       <form class="gsc-comment-box" id="composer">
-        <div class="gsc-comment-box-tabs"><button type="button" class="color-text-primary" data-tab="write" aria-pressed="true">撰写</button><button type="button" data-tab="preview" aria-pressed="false">预览</button></div>
+        <div class="gsc-comment-box-tabs"><div><button type="button" class="color-text-primary" data-tab="write" aria-pressed="true">撰写</button><button type="button" data-tab="preview" aria-pressed="false">预览</button></div></div>
         <div class="gsc-comment-box-main"><div class="gsc-comment-box-write"><textarea class="gsc-comment-box-textarea" aria-label="模拟留言内容" placeholder="写下你的留言……" required></textarea></div><div class="gsc-comment-box-preview" hidden></div></div>
         <div class="gsc-comment-box-bottom"><small>仅用于本地界面预览</small><button class="btn btn-primary" type="submit" disabled>模拟发送</button></div>
       </form>

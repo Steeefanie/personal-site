@@ -49,7 +49,7 @@ onPageLoad((scope) => {
 
     const open = () => {
       clearTimeout(closeTimer);
-      window.dispatchEvent(new CustomEvent('site:close-panels'));
+      window.dispatchEvent(new CustomEvent('site:close-panels', { detail: { source: 'filter-menu' } }));
       panel.classList.remove('is-closing');
       panel.hidden = false;
       trigger.setAttribute('aria-expanded', 'true');
@@ -96,6 +96,10 @@ onPageLoad((scope) => {
   const closeAll = (immediately = false) => closers.forEach((close) => close(false, immediately));
   scope.onWindow('site:panel-opening', () => closeAll());
   scope.onWindow('site:panel-opened', () => closeAll());
+  scope.onWindow('site:close-panels', (event) => {
+    const detail = (event as CustomEvent<{ source?: string; immediately?: boolean }>).detail;
+    if (detail?.source !== 'filter-menu') closeAll(detail?.immediately === true);
+  });
   scope.onWindow('resize', () => { if (!mobile.matches) closeAll(true); }, { passive: true });
   scope.cleanup(() => closeAll(true));
 });
