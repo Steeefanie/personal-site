@@ -4,8 +4,8 @@ import { elementInfo, scoreAnswers, type Answers, type Element } from './four-el
 import { buildNarrativeReport } from './four-elements-report.ts';
 import { reportMethod } from './four-elements-reading.ts';
 import { elementIconLayers, elementIconPalette } from './element-icons.ts';
-import { wrapPdfText } from './report-pdf-text.ts';
-import { layoutPdfRichText, drawPdfTextRows, pdfCardHeight, pdfNeedsPage } from './report-pdf-layout.ts';
+import { measurePdfTextWidth, wrapPdfText } from './report-pdf-text.ts';
+import { layoutPdfCard, layoutPdfRichText, drawPdfText, drawPdfTextRows, pdfNeedsPage, type PdfTextBlock } from './report-pdf-layout.ts';
 import type { AiReport, ReportCard as AiReportCard } from './four-elements-ai.ts';
 import type { ReportEmphasis } from './report-emphasis.ts';
 type ReportCard = Omit<AiReportCard, 'emphasis'> & { emphasis: ReportEmphasis };
@@ -43,8 +43,8 @@ export async function createReportPdf(answers: Answers, options: Options = {}): 
   doc.catalog.set(PDFName.of('Lang'), PDFString.of('zh-CN'));
   const date = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(options.date ?? new Date());
   let page: PDFPage, y = 0, chapter = '';
-  const at = (text: string, x: number, top: number, size = 10, color = ink, bold = false) => page.drawText(text, { x, y: H - top - size, size, font: bold ? semibold : regular, color });
-  const right = (text: string, end: number, top: number, size = 10, color = ink, bold = false) => at(text, end - (bold ? semibold : regular).widthOfTextAtSize(text, size), top, size, color, bold);
+  const at = (text: string, x: number, top: number, size = 10, color = ink, bold = false) => drawPdfText(page, text, x, H - top - size, size, color, bold ? semibold : regular);
+  const right = (text: string, end: number, top: number, size = 10, color = ink, bold = false) => at(text, end - measurePdfTextWidth(text, size, bold ? semibold : regular), top, size, color, bold);
   const line = (top: number, x = M, width = CW) => page.drawLine({ start: { x, y: H - top }, end: { x: x + width, y: H - top }, thickness: .6, color: rule });
   const rect = (x: number, top: number, width: number, height: number, color: RGB) => page.drawRectangle({ x, y: H - top - height, width, height, color });
   const wrap = (text: string, width: number, size: number, font: PDFFont = regular) => wrapPdfText(text, width, size, font);
@@ -54,16 +54,14 @@ export async function createReportPdf(answers: Answers, options: Options = {}): 
     right(label, W - M, 32, 7.5, muted); line(53); y = 82;
   }
   function ensure(height: number) { if (pdfNeedsPage(y, height, BOTTOM)) newPage(chapter); }
-  function richHeight(text: string, width: number, size: number, indent = false) {
-    return wrap(`${indent ? '　　' : ''}${text}`, width, size).length * size * 1.8;
-  }
   function richText(text: string, x: number, top: number, width: number, size: number, emphasis: ReportEmphasis = [], indent = false, color = ink) {
     const layout = layoutPdfRichText(text, width, size, regular, semibold, emphasis, indent);
     return drawPdfTextRows(page, layout.rows, x, top, size, color, regular, semibold, H);
   }
   function paragraph(text: string, size = 11.2, color = ink, indent = true, emphasis: ReportEmphasis = []) {
-    ensure(richHeight(text, CW, size, indent) + 12);
-    y += richText(text, M, y, CW, size, emphasis, indent, color) + 12;
+    const block = layoutPdfRichText(text, CW, size, regular, semibold, emphasis, indent);
+    ensure(block.height + 12);
+    y += drawPdfTextRows(page, block.rows, M, y, size, color, regular, semibold, H) + 12;
   }
   function rounded(x: number, top: number, width: number, height: number, fill = pale, border?: RGB) {
     const r = 10;
@@ -71,18 +69,17 @@ export async function createReportPdf(answers: Answers, options: Options = {}): 
       x, y: H - top, color: fill, ...(border ? { borderColor: border, borderWidth: .6 } : {}),
     });
   }
-  function cardHeight(card: ReportCard, width: number, size: number) { return pdfCardHeight(card, width, size, regular, semibold, card.element ? 35 : 22); }
-  function drawCard(card: ReportCard, x: number, top: number, width: number, height: number, index: number, size: number, accent?: RGB) {
+  function drawCard(card: ReportCard, cardLayout: { titleRows: string[]; bodyBlocks: PdfTextBlock[] }, x: number, top: number, width: number, height: number, index: number, size: number, accent?: RGB) {
     const color = card.element ? colors[card.element] : accent || muted;
     rounded(x, top, width, height);
     let cy = top + 15;
     if (card.element) { icon(card.element, x + 15, cy, 22, pale); at(elementInfo[card.element].name, x + 46, cy + 3, 11, color, true); cy += 35; }
     else { at(String(index + 1).padStart(2, '0'), x + 15, cy, 8, color, true); cy += 22; }
-    for (const row of wrap(card.title, width - 30, 13, semibold)) { at(row, x + 15, cy, 13, ink, true); cy += 19; }
+    for (const row of cardLayout.titleRows) { at(row, x + 15, cy, 13, ink, true); cy += 19; }
     cy += 12;
-    card.body.forEach((text, i) => {
+    cardLayout.bodyBlocks.forEach((block, i) => {
       if (i) { line(cy - 5, x + 15, width - 30); }
-      cy += richText(text, x + 15, cy, width - 30, size, card.emphasis) + 10;
+      cy += drawPdfTextRows(page, block.rows, x + 15, cy, size, ink, regular, semibold, H) + 10;
     });
     return cy;
   }
@@ -90,9 +87,11 @@ export async function createReportPdf(answers: Answers, options: Options = {}): 
     if (!items.length) return;
     const gap = 14, width = (CW - gap * (columns - 1)) / columns;
     for (let i = 0; i < items.length; i += columns) {
-      const row = items.slice(i, i + columns), height = Math.max(...row.map(item => cardHeight(item, width, size)));
+      const row = items.slice(i, i + columns);
+      const layouts = row.map(item => layoutPdfCard(item, width, size, regular, semibold, item.element ? 35 : 22));
+      const height = Math.max(...layouts.map(item => item.height));
       ensure(height + 14);
-      row.forEach((item, index) => drawCard(item, M + index * (width + gap), y, width, height, i + index, size, accent));
+      row.forEach((item, index) => drawCard(item, layouts[index], M + index * (width + gap), y, width, height, i + index, size, accent));
       y += height + 14;
     }
   }

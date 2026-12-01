@@ -4,21 +4,57 @@ export type EmphasisRange = { start: number; end: number };
 /** Positions refer to the original paragraph, before indentation or PDF wrapping. */
 export type ResolvedEmphasis = ReadonlyMap<string, readonly EmphasisRange[]>;
 export type ReportEmphasis = readonly string[] | ResolvedEmphasis;
+const countOccurrences = (text: string, needle: string, stopAt: number): number => {
+  let count = 0;
+  let index = 0;
+  while ((index = text.indexOf(needle, index)) !== -1) {
+    count += 1;
+    if (count >= stopAt) return count;
+    index += needle.length;
+  }
+  return count;
+};
+
 export function literalEmphasis(value: unknown, body: string | string[]): string[] {
   if (!Array.isArray(value)) return [];
   const paragraphs = Array.isArray(body) ? body : [body];
-  const candidates = [...new Set(value.filter((v): v is string => typeof v === 'string'))];
+  const seen = new Set<string>();
+  const candidates: Array<{ text: string; length: number }> = [];
+  for (const entry of value) {
+    if (typeof entry !== 'string' || seen.has(entry)) continue;
+    seen.add(entry);
+    const length = [...entry].length;
+    if (length >= emphasisLimits.minLength && length <= emphasisLimits.maxLength) {
+      candidates.push({ text: entry, length });
+    }
+  }
+  if (candidates.length === 0) return [];
+
+  const uniqueCache = new Map<string, boolean>();
+  const isUniqueAcrossBody = (candidate: string) => {
+    const cached = uniqueCache.get(candidate);
+    if (cached !== undefined) return cached;
+    let total = 0;
+    for (const text of paragraphs) {
+      total += countOccurrences(text, candidate, 2 - total);
+      if (total > 1) break;
+    }
+    const unique = total === 1;
+    uniqueCache.set(candidate, unique);
+    return unique;
+  };
+
   const selected: string[] = [];
   for (const paragraph of paragraphs) {
-    const phrase = candidates.find(candidate => {
-      const length = [...candidate].length;
-      if (length < emphasisLimits.minLength || length > emphasisLimits.maxLength
-        || length > [...paragraph.trim()].length * emphasisLimits.maxRatio || !paragraph.includes(candidate)) return false;
+    const maxAllowed = [...paragraph.trim()].length * emphasisLimits.maxRatio;
+    const phrase = candidates.find(candidate => (
+      candidate.length <= maxAllowed
+      && paragraph.includes(candidate.text)
       // Repeated labels do not carry a unique emphasis position. Keep ordinary
       // text rather than highlighting every occurrence or guessing its meaning.
-      return paragraphs.reduce((count, text) => count + text.split(candidate).length - 1, 0) === 1;
-    });
-    if (phrase) selected.push(phrase);
+      && isUniqueAcrossBody(candidate.text)
+    ));
+    if (phrase) selected.push(phrase.text);
   }
   return selected;
 }
@@ -39,15 +75,35 @@ export function paragraphEmphasis(text: string, emphasis: ReportEmphasis = []): 
 }
 
 export function emphasisRuns(text: string, emphasis: ReportEmphasis = [], range = { start: 0, end: text.length }) {
-  const marked = new Uint8Array(text.length);
-  for (const selected of paragraphEmphasis(text, emphasis)) marked.fill(1, selected.start, selected.end);
-  const runs: { text: string; bold: boolean }[] = [];
-  for (let i = range.start; i < range.end;) {
-    const char = String.fromCodePoint(text.codePointAt(i)!); const bold = marked[i] === 1;
-    const previous = runs.at(-1);
-    if (previous && previous.bold === bold) previous.text += char;
-    else runs.push({ text: char, bold });
-    i += char.length;
+  const start = Math.max(0, range.start);
+  const end = Math.min(text.length, range.end);
+  if (start >= end) return [];
+
+  const selected = paragraphEmphasis(text, emphasis);
+  if (selected.length === 0) return [{ text: text.slice(start, end), bold: false }];
+
+  const clipped: EmphasisRange[] = [];
+  for (const span of selected) {
+    const s = Math.max(start, span.start);
+    const e = Math.min(end, span.end);
+    if (s < e) clipped.push({ start: s, end: e });
   }
+  if (clipped.length === 0) return [{ text: text.slice(start, end), bold: false }];
+  if (clipped.length > 1) clipped.sort((a, b) => a.start - b.start || a.end - b.end);
+
+  const runs: { text: string; bold: boolean }[] = [];
+  let cursor = start;
+  for (const span of clipped) {
+    const s = Math.max(cursor, span.start);
+    const e = Math.max(cursor, span.end);
+    if (s > cursor) runs.push({ text: text.slice(cursor, s), bold: false });
+    if (e > s) {
+      const prev = runs.at(-1);
+      if (prev && prev.bold) prev.text += text.slice(s, e);
+      else runs.push({ text: text.slice(s, e), bold: true });
+      cursor = e;
+    }
+  }
+  if (cursor < end) runs.push({ text: text.slice(cursor, end), bold: false });
   return runs;
 }

@@ -1,8 +1,8 @@
 import { PDFDocument, PDFName, PDFString, rgb, type PDFPage, type RGB } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import { loadReportFonts, type ReportFonts } from './report-fonts.ts';
-import { wrapPdfText } from './report-pdf-text.ts';
-import { layoutPdfRichText, drawPdfTextRows, pdfCardHeight, pdfNeedsPage, type PdfTextRow } from './report-pdf-layout.ts';
+import { measurePdfTextWidth, wrapPdfText } from './report-pdf-text.ts';
+import { layoutPdfCard, layoutPdfRichText, drawPdfText, drawPdfTextRows, pdfNeedsPage, type PdfTextBlock, type PdfTextRow } from './report-pdf-layout.ts';
 import { scoreAnswers, type Answers } from './seven-traits.ts';
 import { radarGeometry } from './seven-traits-chart-layout.ts';
 import { buildReportModel } from './seven-traits-report.ts';
@@ -30,7 +30,11 @@ export async function createReportPdf(answers: Answers, ai: AiReport, options: O
   const doc = await PDFDocument.create(); doc.registerFontkit(fontkit);
   const [regular, semibold] = await Promise.all([doc.embedFont(fonts.regular), doc.embedFont(fonts.semibold)]);
   const strings: string[] = [];
-  const collect = (v: unknown) => { if (typeof v === 'string') strings.push(v); else if (v && typeof v === 'object') Object.values(v).forEach(collect); };
+  const seen = new Set<object>();
+  const collect = (v: unknown) => {
+    if (typeof v === 'string') strings.push(v);
+    else if (v && typeof v === 'object' && !seen.has(v)) { seen.add(v); Object.values(v).forEach(collect); }
+  };
   collect(model);
   for (const font of [regular, semibold]) {
     const supported = new Set(font.getCharacterSet());
@@ -41,8 +45,8 @@ export async function createReportPdf(answers: Answers, ai: AiReport, options: O
   doc.setCreator('Steeefanie / Seven Traits Report'); doc.catalog.set(PDFName.of('Lang'), PDFString.of('zh-CN'));
   const date = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(options.date ?? new Date());
   let page!: PDFPage, y = START, chapter = '';
-  const at = (text: string, x: number, top: number, size = 10, color = ink, bold = false) => page.drawText(text, { x, y: H - top - size, size, font: bold ? semibold : regular, color });
-  const right = (text: string, end: number, top: number, size = 10, color = muted) => at(text, end - regular.widthOfTextAtSize(text, size), top, size, color);
+  const at = (text: string, x: number, top: number, size = 10, color = ink, bold = false) => drawPdfText(page, text, x, H - top - size, size, color, bold ? semibold : regular);
+  const right = (text: string, end: number, top: number, size = 10, color = muted) => at(text, end - measurePdfTextWidth(text, size, regular), top, size, color);
   const line = (top: number, x = M, width = CW) => page.drawLine({ start: { x, y: H - top }, end: { x: x + width, y: H - top }, thickness: .6, color: rule });
   function newPage(label: string, continued = false) {
     chapter = label; page = doc.addPage([W, H]);
@@ -51,9 +55,7 @@ export async function createReportPdf(answers: Answers, ai: AiReport, options: O
   }
   function ensure(height: number) { if (pdfNeedsPage(y, height, BOTTOM) && y > START) newPage(chapter, true); }
   const layout = (text: string, width: number, size: number, emphasis: ReportEmphasis = [], indent = false) => layoutPdfRichText(text, width, size, regular, semibold, emphasis, indent);
-  function paragraph(text: string, size = 11.2, color = ink, indent = true, emphasis: ReportEmphasis = []) {
-    if (!text.trim()) return;
-    const block = layout(text, CW, size, emphasis, indent);
+  function drawParagraphBlock(block: PdfTextBlock, size = 11.2, color = ink) {
     let offset = 0;
     while (offset < block.rows.length) {
       let capacity = Math.floor((BOTTOM - y) / block.leading);
@@ -64,6 +66,10 @@ export async function createReportPdf(answers: Answers, ai: AiReport, options: O
       if (offset < block.rows.length) newPage(chapter, true);
     }
     y += 12;
+  }
+  function paragraph(text: string, size = 11.2, color = ink, indent = true, emphasis: ReportEmphasis = []) {
+    if (!text.trim()) return;
+    drawParagraphBlock(layout(text, CW, size, emphasis, indent), size, color);
   }
   function title(text: string, subtitle = '', size = 23) {
     const rows = wrapPdfText(text, CW, size, semibold);
@@ -76,12 +82,15 @@ export async function createReportPdf(answers: Answers, ai: AiReport, options: O
     const r = 10;
     page.drawSvgPath(`M${r} 0H${width-r}Q${width} 0 ${width} ${r}V${height-r}Q${width} ${height} ${width-r} ${height}H${r}Q0 ${height} 0 ${height-r}V${r}Q0 0 ${r} 0Z`, { x, y: H - top, color: pale });
   }
-  function quote(text: string, accent = sin) {
-    if (!text.trim()) return;
-    const rows = layout(text, CW - 36, 12, [], false), height = rows.height + 28;
+  function drawQuoteBlock(block: PdfTextBlock, accent = sin) {
+    const height = block.height + 28;
     ensure(height + 18); rounded(M, y, CW, height);
     page.drawRectangle({ x: M, y: H - y - height, width: 2, height, color: accent });
-    drawPdfTextRows(page, rows.rows, M + 18, y + 14, 12, ink, semibold, semibold, H); y += height + 18;
+    drawPdfTextRows(page, block.rows, M + 18, y + 14, 12, ink, semibold, semibold, H); y += height + 18;
+  }
+  function quote(text: string, accent = sin) {
+    if (!text.trim()) return;
+    drawQuoteBlock(layout(text, CW - 36, 12, [], false), accent);
   }
   function cards(items: Card[], columns = 2, spanLast = false) {
     for (let first = 0; first < items.length; first += columns) {
@@ -90,11 +99,11 @@ export async function createReportPdf(answers: Answers, ai: AiReport, options: O
       type CardLine = { row: PdfTextRow; cost: number; nuance: boolean };
       const states = row.map((card, index) => {
         const body = [...card.body, ...(card.nuance ? [card.nuance] : [])];
-        const rows: CardLine[] = body.flatMap((text, paragraphIndex) => {
-          const block = layout(text, width - 30, size, card.emphasis);
-          return block.rows.map((row, i) => ({ row, cost: block.leading + (i === block.rows.length - 1 ? 10 : 0), nuance: paragraphIndex >= card.body.length }));
-        });
-        return { card, index, rows, offset: 0, continued: false, header: pdfCardHeight({ title: card.title, body: [] }, width, size, regular, semibold) };
+        const cardLayout = layoutPdfCard({ title: card.title, body, emphasis: card.emphasis }, width, size, regular, semibold);
+        const rows: CardLine[] = cardLayout.bodyBlocks.flatMap((block, paragraphIndex) => (
+          block.rows.map((row, i) => ({ row, cost: block.leading + (i === block.rows.length - 1 ? 10 : 0), nuance: paragraphIndex >= card.body.length }))
+        ));
+        return { card, index, rows, offset: 0, continued: false, header: cardLayout.headerHeight, titleRows: cardLayout.titleRows };
       });
       const natural = Math.max(...states.map(s => s.header + s.rows.reduce((n, r) => n + r.cost, 0)));
       if (natural + 14 <= BOTTOM - START) ensure(natural + 14);
@@ -115,7 +124,7 @@ export async function createReportPdf(answers: Answers, ai: AiReport, options: O
           page.drawRectangle({ x: x + 10, y: H - y - 2, width: width - 20, height: 2, color: accent });
           let top = y + 15;
           at((state.card.label || String(first + state.index + 1).padStart(2, '0')) + (state.continued ? '（续）' : ''), x + 15, top, 8, accent); top += 22;
-          wrapPdfText(state.card.title, width - 30, 13, semibold).forEach(row => { at(row, x + 15, top, 13, ink, true); top += 19; }); top += 12;
+          state.titleRows.forEach(row => { at(row, x + 15, top, 13, ink, true); top += 19; }); top += 12;
           for (const row of state.rows.slice(state.offset, end)) {
             drawPdfTextRows(page, [row.row], x + 15, top, size, row.nuance ? muted : ink, regular, semibold, H); top += row.cost;
           }
@@ -138,7 +147,7 @@ export async function createReportPdf(answers: Answers, ai: AiReport, options: O
     });
     figure.labels.forEach(label => {
       const point = p(label), size = 10;
-      at(label.text, point.x - (label.side ? 0 : regular.widthOfTextAtSize(label.text, size)), H - point.y - size / 2, size, label.side ? virtue : sin);
+      at(label.text, point.x - (label.side ? 0 : measurePdfTextWidth(label.text, size, regular)), H - point.y - size / 2, size, label.side ? virtue : sin);
     });
     y += figure.height * scale;
   }
@@ -150,8 +159,11 @@ export async function createReportPdf(answers: Answers, ai: AiReport, options: O
   y = Math.max(y + 20, 704); paragraph(date,10,muted,false); paragraph('基于本次完整作答 · 仅供娱乐与自我探索',9,muted,false);
   newPage('结果总览'); title('结果总览', '十四维倾向 · 两侧可以同时存在');
   at('七宗罪侧',M,y,9,sin); at('七美德侧',M+90,y,9,virtue); y+=10; radarFigure();
-  ensure(layout(model.summary,CW,11.2,model.overviewEmphasis,true).height+12);
-  paragraph(model.summary,11.2,ink,true,model.overviewEmphasis);
+  if (model.summary.trim()) {
+    const summaryBlock = layout(model.summary, CW, 11.2, model.overviewEmphasis, true);
+    ensure(summaryBlock.height + 12);
+    drawParagraphBlock(summaryBlock, 11.2, ink);
+  }
   newPage('如何得到这个结果'); title('如何得到这个结果','先读具体回答，再理解维度间的联系');
   cards(model.methodParts.map(p=>({title:p.title,body:[p.text],emphasis:['独立计分','不互相抵消','全部题目与回答']})),2,true);
   paragraph(model.boundary,9,muted,false);
@@ -160,9 +172,13 @@ export async function createReportPdf(answers: Answers, ai: AiReport, options: O
     paragraph(p.observation,11.2,ink,true,p.emphasis);
     cards([p.a,p.b].map(d=>({title:d.title,label:`${d.name} / ${d.score.toFixed(1)} 分`,body:d.paragraphs,nuance:d.nuance,emphasis:d.emphasis,accent:d.index%2?virtue:sin})));
     paragraph(p.interpretation,11.2,ink,true,p.emphasis); paragraph(p.uncertainty,11.2,ink,true,p.emphasis);
-    const tailHeight = layout(p.keySentence,CW-36,12).height+46+layout(p.question,CW,11.2).height+30;
-    ensure(tailHeight); quote(p.keySentence);
-    paragraph('留给自己的观察',9,muted,false); paragraph(p.question,11.2,ink,false);
+    const keyBlock = p.keySentence.trim() ? layout(p.keySentence, CW - 36, 12) : null;
+    const questionBlock = p.question.trim() ? layout(p.question, CW, 11.2) : null;
+    const tailHeight = (keyBlock ? keyBlock.height : 0) + 46 + (questionBlock ? questionBlock.height : 0) + 30;
+    ensure(tailHeight);
+    if (keyBlock) drawQuoteBlock(keyBlock);
+    paragraph('留给自己的观察',9,muted,false);
+    if (questionBlock) drawParagraphBlock(questionBlock, 11.2, ink);
   }
   newPage('综合解读'); title(model.integration.title,'把不同侧面放在一起理解');
   if (model.integration.paragraphs[0]) paragraph(model.integration.paragraphs[0],11.2,ink,true,model.integration.emphasis);
@@ -171,9 +187,11 @@ export async function createReportPdf(answers: Answers, ai: AiReport, options: O
   newPage('最后的轮廓'); title('把自己看作一个整体','理解这次作答，而非给自己定性');
   paragraph(model.closing.summary,11.2,ink,true,model.closing.emphasis);
   cards(model.actions.map(a=>({title:a.title,label:'日常观察',body:[a.text],emphasis:[]})),2,true);
-  ensure(layout(model.closing.reflection,CW-36,12).height+46+layout(model.boundary,CW,9).height+37);
-  quote(model.closing.reflection);
-  paragraph(model.boundary,9,muted,false);
+  const reflectionBlock = model.closing.reflection.trim() ? layout(model.closing.reflection, CW - 36, 12) : null;
+  const boundaryBlock = model.boundary.trim() ? layout(model.boundary, CW, 9) : null;
+  ensure((reflectionBlock ? reflectionBlock.height : 0) + 46 + (boundaryBlock ? boundaryBlock.height : 0) + 37);
+  if (reflectionBlock) drawQuoteBlock(reflectionBlock);
+  if (boundaryBlock) drawParagraphBlock(boundaryBlock, 9, muted);
   doc.getPages().forEach((item,index)=>{page=item;line(798);at('七宗罪与七美德 · 个人探索报告',M,808,7,muted);right(`${index+1} / ${doc.getPageCount()}`,W-M,808,7);});
   return new Blob([await doc.save() as Uint8Array<ArrayBuffer>], { type: 'application/pdf' });
 }
