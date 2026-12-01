@@ -91,7 +91,6 @@ onPageLoad((scope) => {
     if (!dialog?.open || dialog.classList.contains('is-closing')) return;
     dialog.classList.add('is-closing');
     backdrop?.classList.add('is-closing');
-    window.dispatchEvent(new CustomEvent('site:guestbook-closing'));
     window.clearTimeout(closeTimer);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) finishClose();
     else closeTimer = window.setTimeout(() => finishClose(), 180);

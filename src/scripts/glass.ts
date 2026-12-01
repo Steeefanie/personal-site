@@ -6,7 +6,6 @@ const collectSurfaces = () => [...document.querySelectorAll<HTMLElement>('[data-
   .filter((element) => ['navigation', 'contents', 'control', 'menu', 'dialog', 'search'].includes(element.dataset.glass ?? ''));
 let surfaces = collectSurfaces();
 const chrome = document.querySelector<HTMLElement>('[data-top-chrome]');
-const header = chrome?.querySelector<HTMLElement>('.site-header');
 let contents = document.querySelector<HTMLElement>('[data-article-toc]');
 let footerLanguage = document.querySelector<HTMLElement>('[data-footer-language]');
 const solid = matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active), (prefers-contrast: more)');
@@ -37,7 +36,7 @@ const eligible = (element: HTMLElement) => {
   if (document.documentElement.dataset.webglGlassPreview === 'true') return false;
   if (element.getClientRects && !element.getClientRects().length) return false;
   if (element.dataset.glass === 'navigation') {
-    return !header?.classList.contains('is-hidden') && chrome?.getAttribute('data-panel-open') !== 'search';
+    return chrome?.getAttribute('data-panel-open') !== 'search';
   }
   if (element.dataset.glass === 'dialog') return element.hasAttribute?.('open') || !!element.closest?.('dialog[open]');
   if (element.dataset.glass === 'search') return chrome?.getAttribute('data-panel-open') === 'search' && !element.hidden && !element.closest?.('[hidden]');
@@ -85,7 +84,7 @@ const schedule = () => {
   timer = window.setTimeout(sync, motion.matches ? 0 : 300);
 };
 
-const GLASS_CLASSES = ['is-hidden', 'is-closing', 'glass-surface--static'];
+const GLASS_CLASSES = ['is-closing', 'glass-surface--static'];
 const OBSERVE_OPTIONS: MutationObserverInit = {
   subtree: true,
   attributes: true,

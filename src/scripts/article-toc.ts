@@ -88,8 +88,8 @@ if (root && root.dataset.initialized !== 'true') {
   const panelEdge = () => cachedTokens.tocEdge;
   const viewportMaximum = () => Math.max(minWidth, Math.min(maxWidth, layoutViewportWidth() - panelEdge() * 2));
   const preferredWidth = () => manualWidth ?? automaticWidth;
-  const headingTopOffset = (headerVisible: boolean) => (
-    (headerVisible ? cachedTokens.headerHeight + cachedTokens.chromeTop : 0)
+  const headingTopOffset = () => (
+    cachedTokens.headerHeight + cachedTokens.chromeTop
     + (root.dataset.mode === 'overlay' ? panelEdge() + 56 : 24)
   );
 
@@ -269,8 +269,7 @@ if (root && root.dataset.initialized !== 'true') {
     }
     const headings = cachedHeadings;
     if (headings.length === 0) return;
-    const headerHidden = document.querySelector('.site-header')?.classList.contains('is-hidden') ?? false;
-    const threshold = headingTopOffset(!headerHidden);
+    const threshold = headingTopOffset();
     const atPageEnd = window.scrollY > 0
       && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
     let active = atPageEnd ? headings[headings.length - 1] : headings[0];
@@ -392,13 +391,9 @@ if (root && root.dataset.initialized !== 'true') {
     }
 
     const targetTop = window.scrollY + target.getBoundingClientRect().top;
-    const headerHidden = document.querySelector('.site-header')?.classList.contains('is-hidden') ?? false;
-    const topOffset = headingTopOffset(!headerHidden);
+    const topOffset = headingTopOffset();
     const maximumScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
     const nextScrollY = clamp(targetTop - topOffset, 0, maximumScroll);
-    if (Math.abs(nextScrollY - window.scrollY) > 1) {
-      window.dispatchEvent(new CustomEvent('site:toc-jump', { detail: { scrollY: nextScrollY } }));
-    }
     window.scrollTo({ top: nextScrollY, behavior: 'instant' });
     setActiveLink(link);
   });

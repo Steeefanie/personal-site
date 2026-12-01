@@ -54,7 +54,6 @@ const copy = {
   generate: { 'zh-CN': '生成图纸', 'zh-TW': '產生圖紙', en: 'Generate pattern' },
   sourcePreview: { 'zh-CN': '原图预览', 'zh-TW': '原圖預覽', en: 'Source preview' },
   resultPreview: { 'zh-CN': '图纸预览', 'zh-TW': '圖紙預覽', en: 'Pattern preview' },
-  estimate: { 'zh-CN': '预计图纸', 'zh-TW': '預計圖紙', en: 'Estimated pattern' },
 } as const;
 
 const locale = (): Locale => {

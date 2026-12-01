@@ -1,4 +1,4 @@
-import { dimensions, reverseIds, type Result } from './seven-traits.ts';
+import { dimensions, type Result } from './seven-traits.ts';
 import type { AiReport } from './seven-traits-ai.ts';
 import { resolveEmphasis } from './report-emphasis.ts';
 import { readerFacingText, readerFacingParagraphs } from './seven-traits-reader-text.ts';
@@ -23,7 +23,7 @@ export function buildReportModel(result: Result, ai: AiReport) {
     a: profiles[p.index * 2], b: profiles[p.index * 2 + 1] }));
   return {
     headline: ai.overview.headline, summary: ai.overview.summary, coreSentence: ai.overview.coreSentence, overviewEmphasis: resolveEmphasis(ai.overview.emphasis, ai.overview.summary, [ai.overview.headline, ai.overview.coreSentence]), overviewIds: ai.overview.evidenceIds,
-    profiles, pairs: chapters, chapters,
+    profiles, chapters,
     integration: { ...ai.integration, emphasis: resolveEmphasis(ai.integration.emphasis, ai.integration.paragraphs, [ai.integration.title]),
       cards: ai.integration.cards.map(c => ({ ...c, emphasis: resolveEmphasis(c.emphasis, c.body, [c.title]) })) },
     actions: ai.actions, closing: { ...ai.closing, emphasis: resolveEmphasis(ai.closing.emphasis, ai.closing.summary, [ai.closing.reflection]) },
@@ -36,6 +36,3 @@ export function buildReportModel(result: Result, ai: AiReport) {
     definitions: dimensions.map(d => `${d.name}：${d.meaning}。`),
   };
 }
-export type ReportModel = ReturnType<typeof buildReportModel>;
-export const evidenceText = (item: Result[number]['items'][number]) =>
-  `第 ${item.id} 题：${item.text} 原答 ${item.raw} 分${reverseIds.includes(item.id) ? `，反向计入 ${item.adjusted} 分` : ''}。`;

@@ -16,8 +16,6 @@ export interface AiReport {
   integration: Evidence & { title: string; paragraphs: string[]; roles: ReportCard[]; emphasis: string[] };
   conclusion: Evidence & { summary: string; reflection: string; highlights: ReportCard[]; emphasis: string[] };
 }
-export type AiReportRecord = { answersKey: string; report: AiReport; model: string; generatedAt: string };
-export const answerKey = (answers: Answers) => JSON.stringify(answers);
 
 /** Validate structure and source IDs at both API and browser boundaries. */
 export function validateAiReport(value: unknown, answers?: Answers | Score): AiReport {
@@ -95,7 +93,6 @@ export function validateAiReport(value: unknown, answers?: Answers | Score): AiR
     if (cards.some(c => c.element && !members.includes(c.element))) return fail('card-members');
     if (members.length >= 3 && cards.some(c => c.body.join('').length > 95)) return fail('card-length');
     if (prose.join('').length + cards.flatMap(c => c.body).join('').length + String(p.keySentence).length > 620) return fail('chapter-length');
-    if (prose.join('').length > 720) return fail('chapter-length', { length: prose.join('').length, min: 50, max: 720 });
     return { elements: members, title: text(p.title, 5, 45), paragraphs: prose,
       keySentence: text(p.keySentence, 15, 100), layout, cards, emphasis: emphasis(p.emphasis, prose), evidenceIds: evidence(p.evidenceIds, allowed) };
   });

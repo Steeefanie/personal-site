@@ -54,7 +54,6 @@
   --radius-pill: 999px;
   --chrome-top: 12px;
   --glass-bg: rgb(255 255 255 / .76);
-  --lens-bg: rgb(255 255 255 / .18);
   --glass-border: rgb(255 255 255 / .48);
   --glass-highlight: inset 0 1px 0 rgb(255 255 255 / .65), inset 0 -1px 0 rgb(0 0 0 / .06);
   --shadow-surface: 0 2px 4px rgb(0 0 0 / .025), 0 12px 36px rgb(0 0 0 / .035);
@@ -64,7 +63,6 @@
   --button-text: #fff;
   --motion-fast: 150ms;
   --motion-standard: 200ms;
-  --motion-overlay: 300ms;
   --motion-theme: 360ms;
 }
 
@@ -87,7 +85,6 @@
   --header-bg: rgba(8, 8, 8, 0.64);
   --focus: #c979c4;
   --glass-bg: rgb(30 30 30 / .82);
-  --lens-bg: rgb(17 17 17 / .32);
   --glass-border: rgb(255 255 255 / .12);
   --glass-highlight: inset 0 1px 0 rgb(255 255 255 / .09), inset 0 -1px 0 rgb(0 0 0 / .2);
   --shadow-surface: 0 2px 4px rgb(0 0 0 / .08), 0 12px 36px rgb(0 0 0 / .12);

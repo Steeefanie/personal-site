@@ -11,7 +11,6 @@ import type { ReportEmphasis } from './report-emphasis.ts';
 type ReportCard = Omit<AiReportCard, 'emphasis'> & { emphasis: ReportEmphasis };
 
 import { loadReportFonts, type ReportFonts } from './report-fonts.ts';
-export type { ReportFonts } from './report-fonts.ts';
 type Options = { fonts?: ReportFonts; date?: Date; ai?: AiReport };
 const hex = (value: string) => rgb(...[1, 3, 5].map(i => parseInt(value.slice(i, i + 2), 16) / 255) as [number, number, number]);
 const ink = hex('#25272d'), muted = hex('#777d86'), rule = hex('#dfe2e8'), pale = hex('#f6f7f9');

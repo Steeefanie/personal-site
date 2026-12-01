@@ -17,7 +17,6 @@ const selectedOption = (group: HTMLElement) =>
 
 const sync = () => {
   frame = 0;
-  const expansion = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--selection-expansion')) || 0;
   const measurements: Array<{ entry: SliderEntry; width: string; height: string; transform: string }> = [];
   for (const entry of entries) {
     const option = entry.preview ?? selectedOption(entry.group);
@@ -26,12 +25,12 @@ const sync = () => {
     // caps share their centers with the shell. Include the scroller's offset.
     const bounds = entry.group.getBoundingClientRect();
     const target = option.getBoundingClientRect();
-    const x = target.left - bounds.left - entry.group.clientLeft + entry.group.scrollLeft - expansion;
-    const y = target.top - bounds.top - entry.group.clientTop + entry.group.scrollTop - expansion;
+    const x = target.left - bounds.left - entry.group.clientLeft + entry.group.scrollLeft;
+    const y = target.top - bounds.top - entry.group.clientTop + entry.group.scrollTop;
     measurements.push({
       entry,
-      width: `${target.width + expansion * 2}px`,
-      height: `${target.height + expansion * 2}px`,
+      width: `${target.width}px`,
+      height: `${target.height}px`,
       transform: `translate3d(${x}px, ${y}px, 0)`,
     });
   }

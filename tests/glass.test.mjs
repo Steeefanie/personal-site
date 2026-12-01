@@ -361,8 +361,8 @@ test('unrelated class mutations such as slider dragging do not trigger glass ref
 
   state.mutate([{
     attributeName: 'class',
-    oldValue: 'site-header',
-    target: { getAttribute: () => 'site-header is-hidden' },
+    oldValue: 'header-panel glass-menu',
+    target: { getAttribute: () => 'header-panel glass-menu is-closing' },
   }]);
   state.flush();
   assert.equal(refreshes(), before + 1);

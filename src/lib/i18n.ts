@@ -32,7 +32,6 @@ export const ui = {
   },
   common: {
     openMenu: text('打开导航菜单', '開啟導覽選單', 'Open navigation menu'),
-    closeMenu: text('关闭导航菜单', '關閉導覽選單', 'Close navigation menu'),
     chooseLanguage: text('选择语言', '選擇語言', 'Choose language'),
     search: text('搜索', '搜尋', 'Search'),
     clearFilters: text('清除筛选', '清除篩選', 'Clear filters'),
@@ -99,7 +98,6 @@ export const ui = {
   search: {
     placeholder: text('搜索标题、摘要或标签', '搜尋標題、摘要或標籤', 'Search titles, summaries, or tags'),
     label: text('站内搜索', '站內搜尋', 'Site search'),
-    noResults: text('没有找到匹配内容。', '找不到符合的內容。', 'No matching results.'),
   },
   filters: {
     category: text('类别', '類別', 'Category'),

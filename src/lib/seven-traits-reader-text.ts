@@ -11,8 +11,7 @@ export function readerFacingText(text: string): string {
     if (/^(?:缺少|缺乏)(?:你|对你|关于你)/u.test(lead)) return false;
     if (/^(?:缺少|缺乏|尚缺|未提供|没有提供|尚未提供|未能提供)[^。！？!?]*(?:信息|资料|证据|背景|细节|过程|经历|观察|做法|描述)/u.test(lead)) return false;
     if (/^(?:(?:现有|当前|本次|这些|你的|这份|目前的)?(?:题目|问卷|作答|回答|信息|材料))(?:中|里)?[，,：:\s]*(?:尚未|没有|未能|并未|未|不足以|无法|不能)/u.test(lead)) return false;
-    if (/^(?:尚不清楚|不清楚|尚不了解|不了解|尚不知道|尚无法|暂无法|无法确认|不能确认|无法得知|尚不能判断)/u.test(lead)
-      && !/^[^，,。！？!?]*(?:时|之前)[，,]/u.test(lead)) return false;
+    if (/^(?:尚不清楚|不清楚|尚不了解|不了解|尚不知道|尚无法|暂无法|无法确认|不能确认|无法得知|尚不能判断)/u.test(lead)) return false;
     return true;
   }).join('').trim();
 }

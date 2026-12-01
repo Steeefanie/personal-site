@@ -21,7 +21,7 @@ test('validate all fourteen profiles and seven pairs with complete own-item evid
     const r = mockAiReport(); edit(r); assert.throws(() => validateAiReport(r));
   }
   const result = scoreAnswers(answers), report = buildReportModel(result, validateAiReport(mockAiReport()));
-  assert.equal(report.pairs.length, 7); assert.equal(report.profiles.length, 14);
+  assert.equal(report.chapters.length, 7); assert.equal(report.profiles.length, 14);
   assert.equal(report.headline, mockAiReport().overview.headline);
   assert.deepEqual(report.profiles.map(d => d.score), result.map(d => d.score));
   assert.deepEqual(report.chapters.flatMap(p => [p.a.name, p.b.name]), result.map(d => d.name));

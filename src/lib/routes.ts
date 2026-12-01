@@ -12,8 +12,6 @@ export const routeLocaleParams = {
   en: 'en',
 } as const satisfies Record<string, Locale>;
 
-export type RouteLocaleParam = keyof typeof routeLocaleParams;
-
 const splitPathSuffix = (value: string) => {
   const suffixIndex = value.search(/[?#]/);
   return suffixIndex < 0
@@ -25,12 +23,6 @@ const normalizePathname = (value: string) => {
   const withLeadingSlash = value.startsWith('/') ? value : `/${value}`;
   return withLeadingSlash === '' ? '/' : withLeadingSlash;
 };
-
-export const localeFromRouteParam = (value: string | undefined): Locale => (
-  value && value in routeLocaleParams
-    ? routeLocaleParams[value as RouteLocaleParam]
-    : defaultLocale
-);
 
 export const localeFromPathname = (pathname: string): Locale => {
   if (pathname === '/zh-cn' || pathname.startsWith('/zh-cn/')) return 'zh-CN';

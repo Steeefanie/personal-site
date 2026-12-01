@@ -5,10 +5,6 @@
   --article-toc-rail: calc(var(--article-toc-width) + 32px);
 }
 
-html:has(.site-header.is-hidden) {
-  --article-toc-top: var(--article-toc-edge);
-}
-
 .article-toc-toggle {
   position: fixed;
   z-index: 93;

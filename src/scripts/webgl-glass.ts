@@ -3,7 +3,7 @@ import { buildSquircleLensMap, GLASS_REFRACTION, webglBlur } from '../lib/glass-
 import { glassBlur, glassEngine, hasStaticGlassBackground } from '../lib/glass-policy';
 
 const SOLID_QUERY = '(prefers-reduced-transparency: reduce), (forced-colors: active), (prefers-contrast: more)';
-const GLASS_CLASSES = ['is-closing', 'is-hidden', 'glass-surface--static'];
+const GLASS_CLASSES = ['is-closing', 'glass-surface--static'];
 const MAX_DIRECT_CONTEXTS = 6;
 
 const hasClassToken = (value: string | null, token: string) =>

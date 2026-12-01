@@ -107,9 +107,6 @@ export const unlockPageScroll = (owner: ScrollLockOwner): void => {
 
   void document.body.offsetHeight;
   window.scrollTo(0, lockedScrollY);
-  window.dispatchEvent(new CustomEvent('site:scroll-unlocked', {
-    detail: { scrollY: lockedScrollY },
-  }));
 
   requestAnimationFrame(() => {
     if (previousBehavior) root.style.scrollBehavior = previousBehavior;

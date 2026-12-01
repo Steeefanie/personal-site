@@ -200,7 +200,7 @@
   .article-toc-nav .toc-choice-group a:hover:where(:root:not([data-input-modality='touch']) *) { color: var(--text); }
   .article-toc-nav .toc-choice-group a[aria-current='location'] { color: var(--brand-readable); }
   .article-toc-nav .toc-choice-group a::before { display: none; }
-  .toc-choice-group > .selection-slider { border-radius: calc(24px + var(--selection-expansion)); }
+  .toc-choice-group > .selection-slider { border-radius: 24px; }
   .article-toc[data-open] .article-toc-panel.glass-menu { transition: none; }
   .article-toc[data-toc-motion='interactive'][data-open='true'] .article-toc-panel.glass-menu:not(.is-closing) { animation: panel-reveal 200ms ease-out backwards; }
   .article-toc:not([data-initialized='true']) { visibility: hidden; }

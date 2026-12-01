@@ -91,7 +91,6 @@ const navItems = [
 
   type PanelName = 'search' | 'navigation';
   const topChrome = document.querySelector<HTMLElement>('[data-top-chrome]');
-  const header = topChrome?.querySelector<HTMLElement>('.site-header');
   const triggers = [...(topChrome?.querySelectorAll<HTMLButtonElement>('[data-panel-trigger]') ?? [])];
   const panels = [...(topChrome?.querySelectorAll<HTMLElement>('[data-panel]') ?? [])];
   let openPanelName: PanelName | null = null;
@@ -177,7 +176,6 @@ const navItems = [
     else unlockSearchScroll();
     triggers.forEach((button) => button.setAttribute('aria-expanded', String(button.dataset.panelTrigger === name)));
     openPanelName = name;
-    header?.classList.remove('is-hidden');
     topChrome?.setAttribute('data-panel-open', name);
     requestAnimationFrame(() => {
       window.dispatchEvent(new CustomEvent('site:panel-opened', { detail: { panel: name } }));
@@ -250,7 +248,6 @@ const navItems = [
     topChrome?.removeAttribute('data-panel-open');
     panels.forEach((panel) => { panel.hidden = true; panel.classList.remove('is-closing'); });
     triggers.forEach((button) => button.setAttribute('aria-expanded', 'false'));
-    header?.classList.remove('is-hidden');
     unlockSearchScroll();
   });
   addEventListener('resize', () => {
