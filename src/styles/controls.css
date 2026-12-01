@@ -175,7 +175,7 @@
   }
   .article-toc[data-open][data-mode] .article-toc-toggle { top: var(--toc-toggle-top); left: var(--toc-toggle-left); width: 56px; height: 56px; transition: color var(--motion-fast) ease; }
   .article-toc-toggle-surface { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
-  .article-toc[data-mode='dock'] .article-toc-toggle-surface { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .article-toc[data-mode='dock'] :is(.article-toc-toggle-surface, .article-toc-panel-surface) { -webkit-backdrop-filter: none; backdrop-filter: none; }
   .article-toc-toggle svg { z-index: 1; }
   .article-toc .article-toc-panel { left: var(--toc-panel-left); }
   .article-toc[data-open='false'] .article-toc-panel { visibility: hidden; }

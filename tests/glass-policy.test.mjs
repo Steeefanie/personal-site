@@ -18,7 +18,7 @@ test('icons keep 2px frost and secondary windows use 3px', () => {
   for (const kind of ['search', 'menu', 'dialog', 'contents']) assert.equal(glassBlur(kind), 3);
 });
 
-test('static surfaces and docked TOC icons skip both enhancement engines', () => {
+test('static surfaces and docked TOC surfaces skip both enhancement engines', () => {
   const surface = (name, mode, parentStatic = false) => ({
     classList: { contains: (candidate) => candidate === name },
     closest: (selector) => selector === '.glass-surface--static' ? (parentStatic ? {} : null)
@@ -28,5 +28,7 @@ test('static surfaces and docked TOC icons skip both enhancement engines', () =>
   assert.equal(hasStaticGlassBackground(surface('', undefined, true)), true);
   assert.equal(hasStaticGlassBackground(surface('article-toc-toggle-surface', 'dock')), true);
   assert.equal(hasStaticGlassBackground(surface('article-toc-toggle-surface', 'overlay')), false);
+  assert.equal(hasStaticGlassBackground(surface('article-toc-panel-surface', 'dock')), true);
+  assert.equal(hasStaticGlassBackground(surface('article-toc-panel-surface', 'overlay')), false);
   assert.equal(hasStaticGlassBackground(surface('top-chrome-surface')), false);
 });

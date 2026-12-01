@@ -29,11 +29,12 @@ still requires real-device testing.
 
 Refraction uses fixed-pixel additive dispersion (dispersion 1.6,
 additiveDispersion true). Target CSS blur is 2px for icons and compact controls
-and 3px for menus, search, expanded contents, and dialogs; webglBlur(cssBlur,
+and 3px for menus, overlay TOC panels, search, and dialogs; webglBlur(cssBlur,
 dpr) in src/lib/glass-map.ts calibrates the engine's 6-pass half-resolution
 Gaussian blur to the current devicePixelRatio (capped at 3) so WebKit matches
 Chromium Hyalite blur density. The canvas owns refraction/blur; a single overlay
-owns tint/highlights/shadow. Static buttons on uniform backgrounds do not attach
-WebGL or use backdrop blur.
+owns tint/highlights/shadow. Static buttons on uniform backgrounds and docked
+TOC surfaces (both toggle and panel) are excluded by src/lib/glass-policy.ts and
+do not attach WebGL or use backdrop blur.
 
 The source patch uses zero-context hunks; apply it with git apply --unidiff-zero.

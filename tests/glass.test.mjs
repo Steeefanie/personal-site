@@ -288,23 +288,25 @@ test('local page swaps retain navigation enhancement and release page-owned cont
   assert.equal(state.calls.filter(([call, element]) => call === 'attach' && element === state.surfaces[0]).length, 1);
 });
 
-test('wide and narrow contents share the menu material and release while resizing', async () => {
+test('overlay contents share the menu material while docked contents stay static and resizing releases filters', async () => {
   const state = await setup();
   const menu = { dataset: { glass: 'menu' }, isConnected: true };
   state.surfaces.push(menu);
   state.contents.dataset.open = 'true';
   state.events.get('astro:page-load')(); state.flush();
-  for (const mode of ['dock', 'overlay']) {
-    state.contents.dataset.mode = mode;
-    state.mutate(); state.flush();
-    assert.equal(state.active.has(state.surfaces[1]), true);
-    const options = element => state.calls.find(([call, target]) => call === 'attach' && target === element)[2];
-    assert.deepEqual(JSON.parse(JSON.stringify(options(state.surfaces[1]))), JSON.parse(JSON.stringify(options(menu))));
-  }
+  state.contents.dataset.mode = 'overlay';
+  state.mutate(); state.flush();
+  assert.equal(state.active.has(state.surfaces[1]), true);
+  const options = element => state.calls.find(([call, target]) => call === 'attach' && target === element)[2];
+  assert.deepEqual(JSON.parse(JSON.stringify(options(state.surfaces[1]))), JSON.parse(JSON.stringify(options(menu))));
   state.contents.dataset.resizing = 'true'; state.mutate();
   assert.equal(state.active.has(state.surfaces[1]), false);
   assert.equal(state.active.has(menu), true);
   state.contents.dataset.resizing = 'false'; state.mutate(); state.flush();
+  assert.equal(state.active.has(state.surfaces[1]), true);
+  state.contents.dataset.mode = 'dock'; state.mutate(); state.flush();
+  assert.equal(state.active.has(state.surfaces[1]), false);
+  state.contents.dataset.mode = 'overlay'; state.mutate(); state.flush();
   assert.equal(state.active.has(state.surfaces[1]), true);
   state.contents.dataset.open = 'false'; state.mutate();
   assert.equal(state.active.has(state.surfaces[1]), false);

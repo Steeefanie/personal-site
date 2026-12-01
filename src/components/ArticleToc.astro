@@ -21,7 +21,7 @@ const labels = {
   title: text('目录', '目錄', 'Contents'),
   open: text('打开目录', '開啟目錄', 'Open contents'),
   close: text('关闭目录', '關閉目錄', 'Close contents'),
-  reset: text('恢复自动宽度', '恢復自動寬度', 'Restore automatic width'),
+  reset: text('恢复自动宽度', '恢復自動寬度', 'Reset width'),
   resize: text('调整目录宽度', '調整目錄寬度', 'Resize contents'),
 };
 ---
@@ -82,7 +82,7 @@ const labels = {
         role="separator"
         aria-orientation="vertical"
         aria-label={labels.resize[locale]}
-        aria-valuemin="240"
+        aria-valuemin="200"
         aria-valuemax="440"
         tabindex="0"
         data-article-toc-resizer

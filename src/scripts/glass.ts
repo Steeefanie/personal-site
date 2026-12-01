@@ -42,7 +42,7 @@ const eligible = (element: HTMLElement) => {
   if (element.dataset.glass === 'dialog') return element.hasAttribute?.('open') || !!element.closest?.('dialog[open]');
   if (element.dataset.glass === 'search') return chrome?.getAttribute('data-panel-open') === 'search' && !element.hidden;
   if (element.dataset.glass === 'control' || element.dataset.glass === 'menu') return true;
-  if (!contents || contents.dataset.resizing === 'true') return false;
+  if (!contents || contents.dataset.resizing === 'true' || contents.dataset.mode === 'dock') return false;
   if (element.classList.contains('article-toc-toggle-surface')) {
     return true;
   }

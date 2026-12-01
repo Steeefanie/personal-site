@@ -15,9 +15,9 @@ if (root && root.dataset.initialized !== 'true') {
   const panelHeader = root.querySelector<HTMLElement>('.article-toc-header');
   const panelNav = root.querySelector<HTMLElement>('.article-toc-nav');
   const storageKey = 'article-toc-width';
-  const minWidth = 240;
+  const minWidth = 200;
   const maxWidth = 440;
-  const minAutoWidth = 260;
+  const minAutoWidth = 200;
   const maxAutoWidth = 380;
   const fixedPanelSpace = 72;
   let open = false;
@@ -123,7 +123,11 @@ if (root && root.dataset.initialized !== 'true') {
     const viewportWidth = layoutViewportWidth();
     const originalContentWidth = Math.min(readingWidth, Math.max(0, viewportWidth - gutter * 2));
     const reservedWidth = currentWidth + panelEdge() * 2;
-    const canDock = viewportWidth - reservedWidth >= originalContentWidth + gutter * 2;
+    const brand = document.querySelector<HTMLElement>('.top-chrome > .site-name')?.getBoundingClientRect();
+    const panelLeft = brand?.left ?? Math.max(panelEdge(), (viewportWidth - numberToken('--content-wide', 1120)) / 2);
+    const dockedContentLeft = reservedWidth + Math.max(0, (viewportWidth - reservedWidth - originalContentWidth) / 2);
+    const actualGap = dockedContentLeft - (panelLeft + currentWidth);
+    const canDock = viewportWidth - reservedWidth >= originalContentWidth + gutter * 2 && actualGap >= 24;
     const mode = canDock ? 'dock' : 'overlay';
     const changed = layoutMode !== mode;
     layoutMode = mode;

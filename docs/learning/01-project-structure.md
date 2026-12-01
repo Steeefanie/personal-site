@@ -308,7 +308,7 @@ src/assets/projects/fuse-bead-pattern-generator/
 
 #### `src/lib/glass-policy.ts` 与 `src/lib/glass-map.ts`
 
-`glass-policy.ts` 统一判定浏览器材质引擎、2px/3px 目标模糊度与纯色背景静态控件排除规则；`glass-map.ts` 为 WebKit WebGL 路径生成与 Chromium Hyalite 匹配的 squircle 斯涅尔折射位移图及按设备像素比校准的模糊值。
+`glass-policy.ts` 统一判定浏览器材质引擎、2px/3px 目标模糊度，以及纯色背景静态控件与宽屏停靠目录的排除规则；`glass-map.ts` 为 WebKit WebGL 路径生成与 Chromium Hyalite 匹配的 squircle 斯涅尔折射位移图及按设备像素比校准的模糊值。
 
 ### 4.8 `src/styles/`：全站视觉规则
 
