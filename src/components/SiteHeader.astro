@@ -30,7 +30,7 @@ const navItems = [
   <header class="site-header">
     <div class="site-shell header-inner">
       <div class="header-actions">
-        <nav class="primary-nav has-selection-slider" style={`--selection-index: ${navItems.findIndex((item) => item.key === activeNav)}`} aria-label={ui.common.primaryNavigation[locale]}>
+        <nav class="primary-nav" aria-label={ui.common.primaryNavigation[locale]}>
           <div class="top-chrome-surface glass-surface" data-glass="navigation" aria-hidden="true"></div>
           {navItems.map((item) => (
             <a class="nav-link" href={localizedPath(locale, item.href)} aria-current={activeNav === item.key ? 'page' : undefined}>

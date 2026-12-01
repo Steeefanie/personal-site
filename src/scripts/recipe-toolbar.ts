@@ -1,50 +1,101 @@
 import { onPageLoad } from './page-lifecycle';
 
 onPageLoad((scope) => {
-  const listing = document.querySelector<HTMLElement>('[data-recipe-listing]');
-  const filters = listing?.querySelector<HTMLElement>('[data-listing-filters]');
-  const utilities = document.querySelector<HTMLElement>('.header-actions');
-  if (!listing || !filters || !utilities) return;
+  const filters = document.querySelector<HTMLElement>('[data-listing-filters]');
+  if (!filters) return;
 
-  // A stationary marker detects the sticky threshold without a scroll loop.
-  const marker = document.createElement('span');
-  marker.setAttribute('aria-hidden', 'true');
-  marker.style.cssText = 'position:absolute;top:0;left:0;width:1px;height:1px;pointer-events:none';
-  listing.prepend(marker);
+  const groups = [...filters.querySelectorAll<HTMLFieldSetElement>('[data-filter-group]')];
   const mobile = matchMedia('(max-width: 760px)');
-  let observer: IntersectionObserver | undefined;
-  let revealFrame = 0;
-  const update = () => {
-    const top = parseFloat(getComputedStyle(filters).top) || 0;
-    const stuck = mobile.matches && marker.getBoundingClientRect().top <= top;
-    const available = utilities.getBoundingClientRect().left - listing.getBoundingClientRect().left - 12;
-    const width = `${Math.max(56, available)}px`;
-    const changed = filters.style.getPropertyValue('--recipe-filter-available') !== width
-      || filters.dataset.stuck !== String(stuck);
-    filters.style.setProperty('--recipe-filter-available', width);
-    filters.dataset.stuck = String(stuck);
-    if (changed) {
-      cancelAnimationFrame(revealFrame);
-      revealFrame = requestAnimationFrame(() => {
-        const scroller = filters.querySelector<HTMLElement>('.filter-options');
-        const selected = scroller?.querySelector<HTMLElement>('[aria-pressed="true"]');
-        if (scroller && selected) {
-          scroller.scrollLeft = selected.offsetLeft - (scroller.clientWidth - selected.offsetWidth) / 2;
-        }
-      });
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const closers: Array<(restoreFocus?: boolean, immediately?: boolean) => void> = [];
+
+  for (const group of groups) {
+    const menu = group.querySelector<HTMLElement>('[data-filter-menu]');
+    const trigger = menu?.querySelector<HTMLButtonElement>('[data-filter-menu-trigger]');
+    const label = menu?.querySelector<HTMLElement>('[data-filter-menu-label]');
+    const panel = menu?.querySelector<HTMLElement>('[data-filter-menu-panel]');
+    const menuOptions = [...(menu?.querySelectorAll<HTMLButtonElement>('[data-filter-menu-value]') ?? [])];
+    const canonicalOptions = [...group.querySelectorAll<HTMLButtonElement>('[data-filter-value]')];
+    if (!menu || !trigger || !label || !panel || !menuOptions.length || !canonicalOptions.length) continue;
+
+    let closeTimer = 0;
+
+    const syncFromCanonical = () => {
+      const active = canonicalOptions.find((button) => button.getAttribute('aria-pressed') === 'true') ?? canonicalOptions[0];
+      const activeValue = active?.dataset.filterValue ?? '';
+      label.textContent = active?.textContent?.trim() ?? '';
+      trigger.dataset.filtered = String(activeValue !== '');
+      for (const option of menuOptions) {
+        option.setAttribute('aria-pressed', String((option.dataset.filterMenuValue ?? '') === activeValue));
+      }
+    };
+
+    const close = (restoreFocus = false, immediately = false) => {
+      clearTimeout(closeTimer);
+      trigger.setAttribute('aria-expanded', 'false');
+      if (panel.hidden) return;
+      const finish = () => {
+        panel.hidden = true;
+        panel.classList.remove('is-closing');
+      };
+      if (immediately || reducedMotion.matches) {
+        finish();
+      } else {
+        panel.classList.add('is-closing');
+        closeTimer = window.setTimeout(finish, 180);
+      }
+      if (restoreFocus) trigger.focus({ preventScroll: true });
+    };
+
+    const open = () => {
+      clearTimeout(closeTimer);
+      window.dispatchEvent(new CustomEvent('site:close-panels'));
+      panel.classList.remove('is-closing');
+      panel.hidden = false;
+      trigger.setAttribute('aria-expanded', 'true');
+    };
+
+    closers.push(close);
+
+    trigger.addEventListener('click', () => {
+      if (trigger.getAttribute('aria-expanded') === 'true') close();
+      else open();
+    });
+
+    panel.addEventListener('click', (event) => {
+      const option = (event.target as Element).closest<HTMLButtonElement>('[data-filter-menu-value]');
+      if (!option) return;
+      const value = option.dataset.filterMenuValue ?? '';
+      const canonical = canonicalOptions.find((candidate) => (candidate.dataset.filterValue ?? '') === value);
+      canonical?.click();
+      syncFromCanonical();
+      close();
+    });
+
+    const observer = new MutationObserver(syncFromCanonical);
+    for (const button of canonicalOptions) {
+      observer.observe(button, { attributes: true, attributeFilter: ['aria-pressed'] });
     }
-  };
-  const observe = () => {
-    observer?.disconnect();
-    const top = parseFloat(getComputedStyle(filters).top) || 0;
-    observer = new IntersectionObserver(update, { rootMargin: `-${top}px 0px 0px 0px`, threshold: 0 });
-    observer.observe(marker);
-    update();
-  };
-  const resize = new ResizeObserver(observe);
-  resize.observe(utilities);
-  resize.observe(listing);
-  scope.onWindow('resize', observe);
-  observe();
-  scope.cleanup(() => { cancelAnimationFrame(revealFrame); observer?.disconnect(); resize.disconnect(); marker.remove(); });
+    syncFromCanonical();
+
+    scope.onWindow('pointerdown', (event) => {
+      if (!panel.hidden && !menu.contains(event.target as Node)) close();
+    });
+    scope.onWindow('keydown', (event) => {
+      if (event.key === 'Escape' && !panel.hidden) {
+        event.preventDefault();
+        close(true);
+      }
+    });
+    scope.cleanup(() => {
+      clearTimeout(closeTimer);
+      observer.disconnect();
+    });
+  }
+
+  const closeAll = (immediately = false) => closers.forEach((close) => close(false, immediately));
+  scope.onWindow('site:panel-opening', () => closeAll());
+  scope.onWindow('site:panel-opened', () => closeAll());
+  scope.onWindow('resize', () => { if (!mobile.matches) closeAll(true); }, { passive: true });
+  scope.cleanup(() => closeAll(true));
 });

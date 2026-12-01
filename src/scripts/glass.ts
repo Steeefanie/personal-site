@@ -8,6 +8,7 @@ let surfaces = collectSurfaces();
 const chrome = document.querySelector<HTMLElement>('[data-top-chrome]');
 let contents = document.querySelector<HTMLElement>('[data-article-toc]');
 let footerLanguage = document.querySelector<HTMLElement>('[data-footer-language]');
+let listingFilters = document.querySelector<HTMLElement>('[data-listing-filters]');
 const solid = matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active), (prefers-contrast: more)');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const attached = new Set<HTMLElement>();
@@ -104,7 +105,14 @@ const onMutation = (records?: MutationRecord[]) => {
   if (!records?.length || records.some(isRelevantMutation)) schedule();
 };
 const observeRoots = () => {
-  for (const root of [chrome, contents, footerLanguage, ...surfaces.filter((element) => element.dataset.glass === 'dialog').map((element) => element.closest?.('dialog') ?? element)]) {
+  const roots = new Set([
+    chrome,
+    contents,
+    footerLanguage,
+    listingFilters,
+    ...surfaces.filter((element) => element.dataset.glass === 'dialog').map((element) => element.closest?.('dialog') ?? element),
+  ]);
+  for (const root of roots) {
     if (root) observer.observe(root, OBSERVE_OPTIONS);
   }
 };
@@ -169,6 +177,7 @@ document.addEventListener('astro:before-swap', () => {
 document.addEventListener('astro:page-load', () => {
   contents = document.querySelector<HTMLElement>('[data-article-toc]');
   footerLanguage = document.querySelector<HTMLElement>('[data-footer-language]');
+  listingFilters = document.querySelector<HTMLElement>('[data-listing-filters]');
   surfaces = collectSurfaces();
   if (!api) return;
   observer.disconnect();

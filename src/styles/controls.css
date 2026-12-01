@@ -88,23 +88,40 @@
 
   body :is(.service-page, .fe-page) .radio-slider-group {
     position: relative; isolation: isolate; display: grid;
-    gap: 4px; padding: 4px; border: 0; border-radius: 999px;
+    grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(var(--slider-track, max-content), 1fr);
+    gap: 0; padding: 4px 9px; border: 0; border-radius: 999px;
+    overflow-x: auto; scrollbar-width: none;
     background: var(--glass-tint); box-shadow: var(--glass-selection-shadow);
   }
   body .fe-page .st-chart-switch.radio-slider-group {
-    grid-template-columns: repeat(2, minmax(0, auto));
-    padding: 4px;
-    gap: 4px;
+    display: inline-grid;
+    width: fit-content;
+    max-width: 100%;
   }
-  body .service-page .mode-grid.radio-slider-group { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  body .service-page :is(.side-switch, .mode-grid).radio-slider-group { width: 100%; }
+  body .service-page .mode-grid.radio-slider-group { padding: 4px; }
   body :is(.service-page, .fe-page) .radio-slider-group > label { position: relative; z-index: 1; min-width: 0; cursor: pointer; }
   body .fe-page .radio-slider-group input { position: absolute; opacity: 0; width: 1px; height: 1px; }
   body :is(.service-page, .fe-page) .radio-slider-group label > span,
   body :is(.service-page, .fe-page) .radio-slider-group input:checked + span {
     display: flex; align-items: center; justify-content: center;
-    width: 100%; min-height: 36px; height: 100%; padding: 0 14px; border: 0; border-radius: 999px;
+    width: 100%; min-height: 36px; height: 100%; padding: 0 15px; border: 0; border-radius: 999px;
     background: transparent; box-shadow: none; color: var(--text);
     font-size: var(--font-size-control-sm); font-weight: 500; white-space: nowrap;
+  }
+  body .service-page .mode-grid.radio-slider-group label > span,
+  body .service-page .mode-grid.radio-slider-group input:checked + span {
+    padding: 0 5px;
+  }
+  @media (max-width: 760px) {
+    body :is(.service-page, .fe-page) .radio-slider-group:not(.mode-grid) label > span,
+    body :is(.service-page, .fe-page) .radio-slider-group:not(.mode-grid) input:checked + span {
+      padding-inline: 13px;
+    }
+    body .service-page .mode-grid.radio-slider-group label > span,
+    body .service-page .mode-grid.radio-slider-group input:checked + span {
+      padding-inline: 12px;
+    }
   }
   body .service-page .mode-option strong { font-size: inherit; font-weight: inherit; }
   body :is(.service-page, .fe-page) .radio-slider-group label:is(:hover:where(:root:not([data-input-modality='touch']) *), :focus-within) > span { color: var(--text); }

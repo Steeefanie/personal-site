@@ -25,14 +25,43 @@ const { groups, showLabels = true } = Astro.props;
 <div class="listing-filters" data-listing-filters>
   {groups.map((group) => (
     <fieldset class:list={['filter-group', { 'filter-group--label-hidden': !showLabels }]} data-filter-group={group.key} data-filter-param={group.param}>
-      <legend class:list={{ 'sr-only': !showLabels }}><LocalizedText value={group.label} /></legend>
+      <legend id={`filter-legend-${group.key}`} class:list={{ 'sr-only': !showLabels }}><LocalizedText value={group.label} /></legend>
       <div class="filter-options-shell glass-control" data-liquid-glass-ignore>
         <div class="top-chrome-surface glass-surface" data-glass="control" aria-hidden="true"></div>
         <div class="filter-options">
-        <button type="button" class="filter-chip" data-filter-value="" aria-pressed="true"><LocalizedText value={ui.common.all} /></button>
-        {group.options.map((option) => (
-          <button type="button" class="filter-chip" data-filter-value={option.value} aria-pressed="false"><LocalizedText value={option.label} /></button>
-        ))}
+          <button type="button" class="filter-chip" data-filter-value="" aria-pressed="true"><LocalizedText value={ui.common.all} /></button>
+          {group.options.map((option) => (
+            <button type="button" class="filter-chip" data-filter-value={option.value} aria-pressed="false"><LocalizedText value={option.label} /></button>
+          ))}
+        </div>
+      </div>
+      <div class="filter-menu" data-filter-menu data-liquid-glass-ignore>
+        <button
+          type="button"
+          class="filter-menu-trigger glass-control"
+          data-filter-menu-trigger
+          aria-haspopup="true"
+          aria-expanded="false"
+          aria-controls={`filter-menu-panel-${group.key}`}
+          aria-labelledby={`filter-legend-${group.key} filter-menu-label-${group.key}`}
+        >
+          <span class="top-chrome-surface glass-surface" data-glass="control" aria-hidden="true"></span>
+          <span id={`filter-menu-label-${group.key}`} class="filter-menu-label" data-filter-menu-label><LocalizedText value={ui.common.all} /></span>
+          <svg class="filter-menu-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
+        <div
+          id={`filter-menu-panel-${group.key}`}
+          class="filter-menu-panel glass-menu"
+          data-filter-menu-panel
+          hidden
+        >
+          <div class="top-chrome-surface glass-surface" data-glass="menu" aria-hidden="true"></div>
+          <div class="panel-inner filter-menu-list menu-choice-group">
+            <button type="button" class="filter-menu-option" data-filter-menu-value="" aria-pressed="true"><LocalizedText value={ui.common.all} /></button>
+            {group.options.map((option) => (
+              <button type="button" class="filter-menu-option" data-filter-menu-value={option.value} aria-pressed="false"><LocalizedText value={option.label} /></button>
+            ))}
+          </div>
         </div>
       </div>
     </fieldset>

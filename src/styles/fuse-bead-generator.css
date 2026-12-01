@@ -2,8 +2,8 @@
 .service-header { max-width: 760px; padding: 12px 0 24px; }
 .service-header h1 { margin: 0; font-size: var(--font-size-section-title); font-weight: 600; letter-spacing: -.035em; line-height: 1.2; }
 .generator-shell { display: grid; grid-template-columns: minmax(340px, .82fr) minmax(0, 1.18fr); overflow: hidden; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); }
-.generator-form { padding: 30px; border-right: 1px solid var(--border); }
-.form-group { margin: 0; padding: 0 0 22px; border: 0; }
+.generator-form { min-width: 0; padding: 30px; border-right: 1px solid var(--border); }
+.form-group { min-width: 0; margin: 0; padding: 0 0 22px; border: 0; }
 .form-group + .form-group { padding-top: 0; }
 .form-group legend { display: flex; align-items: center; gap: 9px; margin-bottom: 14px; padding: 0; color: var(--text); font-size: calc(var(--font-size-unit) * 0.92); font-weight: 600; }
 .form-group legend > span:first-child { min-width: 24px; color: var(--brand-interactive); font-size: calc(var(--font-size-unit) * 1.55); font-weight: 500; line-height: 1; }
