@@ -247,7 +247,8 @@ src/assets/projects/fuse-bead-pattern-generator/
 | `SiteHeader.astro` | 顶部导航、移动菜单及面板协调 | 全站所有页面 |
 | `ThemeSwitcher.astro` | 深浅主题按钮与扩散动画 | 全站主题切换 |
 | `LanguageSwitcher.astro` | 三语言切换菜单 | 全站语言切换 |
-| `SearchPanel.astro` | 全屏搜索、分类筛选、键盘操作 | 全站搜索 |
+| `SearchPanel.astro` | 浮层搜索、分类筛选、预索引容错匹配与键盘操作 | 全站搜索 |
+| `GuestbookDialog.astro` | 主页原生 `<dialog>` 留言浮层与滚动条对齐关闭按钮 | 主页留言 |
 | `SiteFooter.astro` | 页脚 | 全站所有页面 |
 | `PostListItem.astro` | 随笔列表项 | 随笔列表等引用位置 |
 | `ProjectListItem.astro` | 项目列表项 | 项目列表等引用位置 |
@@ -307,6 +308,10 @@ src/assets/projects/fuse-bead-pattern-generator/
 #### `src/lib/recipe-image-left-insets.json`
 
 以图片 URL 为键，记录压缩图片 Alpha 通道不为 0 的左右边界占画布宽度的比例。详情页使用它去除两侧透明留白占位。替换 WebP 后需要重新计算，三语言共用一份数据。
+
+#### `src/lib/scroll-lock.ts`
+
+统一管理搜索与留言浮层的背景滚动锁定、移动端 `visualViewport` 虚拟键盘底距同步，以及触屏／滚轮边界穿透拦截。
 
 #### `src/lib/glass-policy.ts` 与 `src/lib/glass-map.ts`
 
