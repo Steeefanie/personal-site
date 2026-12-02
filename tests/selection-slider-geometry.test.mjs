@@ -119,3 +119,44 @@ test('stepSpring produces gentle bounce on settle, respects rim walls, and conve
   }
   assert.ok(Math.abs(follow.position - 150) < 0.5);
 });
+
+test('slider geometry handles descending slots, narrow overhang overflow, and non-finite spring inputs safely', () => {
+  // Descending slots (e.g., RTL) clamp cleanly without inverting minEdge/maxEdge.
+  const rtlSlots = [
+    { x: 158.4, y: 4, width: 91.2, height: 48 },
+    { x: 81.2, y: 4, width: 91.2, height: 48 },
+    { x: 4, y: 4, width: 91.2, height: 48 },
+  ];
+  const midRtl = interpolateSliderTrack(rtlSlots, 126.8, false);
+  approx(midRtl.x, 81.2);
+  const clampedRtl = interpolateSliderTrack(rtlSlots, 0, false);
+  approx(clampedRtl.x, 4);
+
+  // Narrow overflow caps fixedWidth to rimRight - rimLeft.
+  const cramped = computeOverhangRects({
+    rimLeft: 4,
+    rimRight: 84,
+    minGapClearance: 8,
+    items: [
+      { textLeft: 10, textRight: 110, top: 4, height: 40 },
+      { textLeft: 120, textRight: 160, top: 4, height: 40 },
+    ],
+  });
+  approx(cramped[0].width, 80);
+  approx(cramped[0].x, 4);
+
+  // Non-finite state or out-of-range target settles cleanly without diverging.
+  const nanStep = stepSpring({ position: Number.NaN, velocity: 0 }, 120, 1 / 60, { ...SETTLE_SPRING, min: 50, max: 250 });
+  assert.equal(nanStep.settled, true);
+  assert.equal(nanStep.position, 120);
+
+  let clamped = { position: 200, velocity: 0 };
+  let settled = false;
+  for (let i = 0; i < 80; i += 1) {
+    const next = stepSpring(clamped, 500, 1 / 60, { ...SETTLE_SPRING, min: 50, max: 250 });
+    clamped = { position: next.position, velocity: next.velocity };
+    if (next.settled) { settled = true; break; }
+  }
+  assert.equal(settled, true);
+  assert.equal(clamped.position, 250);
+});

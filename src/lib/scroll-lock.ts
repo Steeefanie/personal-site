@@ -97,8 +97,6 @@ export const unlockPageScroll = (owner: ScrollLockOwner): void => {
 
   detachLockListeners();
   const root = document.documentElement;
-  const previousBehavior = root.style.scrollBehavior;
-  root.style.scrollBehavior = 'auto';
   root.classList.remove('page-scroll-locked');
   root.style.removeProperty('--page-scroll-offset');
   root.style.removeProperty('--overlay-viewport-height');
@@ -106,10 +104,5 @@ export const unlockPageScroll = (owner: ScrollLockOwner): void => {
   root.style.removeProperty('--overlay-bottom-gap');
 
   void document.body.offsetHeight;
-  window.scrollTo(0, lockedScrollY);
-
-  requestAnimationFrame(() => {
-    if (previousBehavior) root.style.scrollBehavior = previousBehavior;
-    else root.style.removeProperty('scroll-behavior');
-  });
+  window.scrollTo({ top: lockedScrollY, behavior: 'instant' });
 };

@@ -32,7 +32,11 @@ onPageLoad((scope) => {
   });
   trigger.addEventListener('focus', () => { if (!restoring && trigger.matches(':focus-visible')) open(); });
   root.addEventListener('pointerenter', () => { if (hover.matches) open(); });
-  root.addEventListener('pointerleave', () => { if (hover.matches) timer = window.setTimeout(() => close(), 150); });
+  root.addEventListener('pointerleave', () => {
+    if (!hover.matches) return;
+    clearTimeout(timer);
+    timer = window.setTimeout(() => close(), 150);
+  });
   scope.onWindow('pointerdown', (event) => { if (!root.contains(event.target as Node)) close(); });
   scope.onWindow('keydown', (event) => { if (event.key === 'Escape' && !panel.hidden) { event.preventDefault(); close(true); } });
   scope.onWindow('site:panel-opening', () => close());

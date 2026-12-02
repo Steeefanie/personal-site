@@ -61,3 +61,39 @@ test('new page receives restoration callback while disposed pages do not', async
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(restored, 1);
 });
+
+test('a throwing cleanup does not prevent remaining cleanups or listener teardown', () => {
+  const state = setup();
+  let secondCleaned = 0, clicks = 0;
+  state.initialize((scope) => {
+    scope.onWindow('click', () => clicks++);
+    scope.cleanup(() => { throw new Error('boom'); });
+    scope.cleanup(() => { secondCleaned++; });
+  });
+  state.send('astro:page-load');
+  state.send('astro:before-swap');
+  state.window.dispatchEvent(new Event('click'));
+  assert.equal(secondCleaned, 1);
+  assert.equal(clicks, 0);
+});
+
+test('pageshow is not synthesized prematurely during initial load and honors once after load', async () => {
+  const state = setup();
+  state.document.readyState = 'interactive';
+  let coldCount = 0;
+  state.initialize((scope) => scope.onWindow('pageshow', () => coldCount++, { once: true }));
+  state.send('astro:page-load');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(coldCount, 0);
+  state.window.dispatchEvent(new Event('pageshow'));
+  assert.equal(coldCount, 1);
+
+  state.document.readyState = 'complete';
+  let swapCount = 0;
+  state.initialize((scope) => scope.onWindow('pageshow', () => swapCount++, { once: true }));
+  state.send('astro:page-load');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(swapCount, 1);
+  state.window.dispatchEvent(new Event('pageshow'));
+  assert.equal(swapCount, 1);
+});

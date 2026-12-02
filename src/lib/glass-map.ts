@@ -17,6 +17,15 @@ export const GLASS_REFRACTION = {
 
 const STEP = 0.25;
 const MAX_CACHE = 64;
+const NEUTRAL_RGBA32 = (() => {
+  const bytes = new Uint8ClampedArray([
+    GLASS_REFRACTION.neutralByte,
+    GLASS_REFRACTION.neutralByte,
+    GLASS_REFRACTION.neutralByte,
+    255,
+  ]);
+  return new Uint32Array(bytes.buffer)[0];
+})();
 // simple-liquid-glass runs 6 half-res 9-tap Gaussian passes with stride = 1.0 * blur physical px:
 // sigma_phys = sqrt(6) * sqrt(2 * (1*0.194594 + 4*0.121622 + 9*0.054054 + 16*0.016216)) * blur ≈ 4.138129 * blur,
 // plus ~0.85 physical px^2 variance from the 0.5x FBO downsample + bilinear upsample.
@@ -113,43 +122,43 @@ export function computeSquircleMapData(width: number, height: number, radius: nu
   const mapWidth = Math.max(2, Math.round(safeW * ratio));
   const mapHeight = Math.max(2, Math.round(safeH * ratio));
   const data = new Uint8ClampedArray(mapWidth * mapHeight * 4);
+  // Prefill the flat neutral interior once so pixels with depth >= bevel can be skipped.
+  new Uint32Array(data.buffer).fill(NEUTRAL_RGBA32);
   const halfCols = Math.ceil(mapWidth / 2);
   const halfRows = Math.ceil(mapHeight / 2);
   const neutral = GLASS_REFRACTION.neutralByte;
   const eps = 0.5;
+  const invMaxDisp = 127 / maxDisplacement;
+  const flatThreshold = Math.max(bevel, clampedRadius);
 
-  const put = (x: number, y: number, ux: number, uy: number, mag: number) => {
+  const put = (x: number, y: number, ux: number, uy: number, scaledMag: number) => {
     const idx = (y * mapWidth + x) * 4;
-    const norm = mag / maxDisplacement;
-    data[idx] = Math.round(neutral + ux * norm * 127);
-    data[idx + 1] = Math.round(neutral + uy * norm * 127);
-    data[idx + 2] = neutral;
-    data[idx + 3] = 255;
+    data[idx] = Math.round(neutral + ux * scaledMag);
+    data[idx + 1] = Math.round(neutral + uy * scaledMag);
   };
 
   for (let y = 0; y < halfRows; y += 1) {
     const py = ((y + 0.5) / mapHeight) * safeH;
     const my = mapHeight - 1 - y;
+    const pastFlatY = py >= flatThreshold;
+    const pastBevelY = py >= bevel;
     for (let x = 0; x < halfCols; x += 1) {
       const px = ((x + 0.5) / mapWidth) * safeW;
-      const mx = mapWidth - 1 - x;
+      if (pastFlatY ? px >= bevel : (pastBevelY && px >= flatThreshold)) break;
       const depth = -roundedRectSdf(px, py, halfW, halfH, clampedRadius);
-      let gx = 0;
-      let gy = 0;
-      let mag = 0;
-      if (depth < bevel) {
-        mag = sampleMagnitude(Math.max(0, depth));
-        gx = (roundedRectSdf(px + eps, py, halfW, halfH, dirRadius) - roundedRectSdf(px - eps, py, halfW, halfH, dirRadius)) / (2 * eps);
-        gy = (roundedRectSdf(px, py + eps, halfW, halfH, dirRadius) - roundedRectSdf(px, py - eps, halfW, halfH, dirRadius)) / (2 * eps);
-        const len = Math.hypot(gx, gy) || 1;
-        gx /= len;
-        gy /= len;
-      }
+      if (depth >= bevel) continue;
+      const scaledMag = sampleMagnitude(Math.max(0, depth)) * invMaxDisp;
+      let gx = (roundedRectSdf(px + eps, py, halfW, halfH, dirRadius) - roundedRectSdf(px - eps, py, halfW, halfH, dirRadius)) / (2 * eps);
+      let gy = (roundedRectSdf(px, py + eps, halfW, halfH, dirRadius) - roundedRectSdf(px, py - eps, halfW, halfH, dirRadius)) / (2 * eps);
+      const len = Math.hypot(gx, gy) || 1;
+      gx /= len;
+      gy /= len;
+      const mx = mapWidth - 1 - x;
       // Sample inward (-gx, -gy) so the bevel pulls the backdrop inward like a convex lens.
-      put(x, y, -gx, -gy, mag);
-      if (mx !== x) put(mx, y, gx, -gy, mag);
-      if (my !== y) put(x, my, -gx, gy, mag);
-      if (mx !== x && my !== y) put(mx, my, gx, gy, mag);
+      put(x, y, -gx, -gy, scaledMag);
+      if (mx !== x) put(mx, y, gx, -gy, scaledMag);
+      if (my !== y) put(x, my, -gx, gy, scaledMag);
+      if (mx !== x && my !== y) put(mx, my, gx, gy, scaledMag);
     }
   }
 
@@ -187,8 +196,13 @@ export function buildSquircleLensMap(width: number, height: number, radius: numb
   canvas.height = computed.mapHeight;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('2D canvas unavailable for glass displacement map');
-  const imageData = ctx.createImageData(computed.mapWidth, computed.mapHeight);
-  imageData.data.set(computed.data);
+  const imageData = typeof ImageData === 'function'
+    ? new ImageData(computed.data as Uint8ClampedArray<ArrayBuffer>, computed.mapWidth, computed.mapHeight)
+    : (() => {
+      const fallback = ctx.createImageData(computed.mapWidth, computed.mapHeight);
+      fallback.data.set(computed.data);
+      return fallback;
+    })();
   ctx.putImageData(imageData, 0, 0);
   const map = canvas.toDataURL('image/png');
   canvas.width = canvas.height = 0;

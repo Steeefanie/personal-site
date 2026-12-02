@@ -2,8 +2,10 @@ import type { HyaliteAPI } from '../types/hyalite';
 import { glassBlur, glassEngine, hasStaticGlassBackground } from '../lib/glass-policy';
 
 // Decorative only: never capture page content or participate in interaction.
+const GLASS_KINDS = new Set(['navigation', 'contents', 'control', 'menu', 'dialog', 'search']);
+const OPENING_KINDS = new Set(['menu', 'contents', 'control', 'dialog', 'search']);
 const collectSurfaces = () => [...document.querySelectorAll<HTMLElement>('[data-glass]')]
-  .filter((element) => ['navigation', 'contents', 'control', 'menu', 'dialog', 'search'].includes(element.dataset.glass ?? ''));
+  .filter((element) => GLASS_KINDS.has(element.dataset.glass ?? ''));
 let surfaces = collectSurfaces();
 const chrome = document.querySelector<HTMLElement>('[data-top-chrome]');
 let contents = document.querySelector<HTMLElement>('[data-article-toc]');
@@ -49,23 +51,51 @@ const eligible = (element: HTMLElement) => {
   return contents.dataset.open === 'true';
 };
 
+const attachElement = (element: HTMLElement, reflectionOptions: ReturnType<typeof reflection>) => {
+  try {
+    // Keep upstream refraction and reflection, with the accepted narrow edge.
+    api!.attach(element, {
+      ...material,
+      blur: glassBlur(element.dataset.glass, element.classList?.contains('article-toc-toggle-surface')),
+      ...reflectionOptions,
+    });
+    attached.add(element);
+    element.dataset.glassActive = 'true';
+    // Keep filter definitions alive with the persisted chrome during body swaps.
+    const definitions = document.querySelector('body > svg:has(filter[id^="hyalite-"])');
+    if (definitions?.tagName?.toLowerCase() === 'svg') chrome?.append(definitions);
+  } catch {
+    release(element);
+  }
+};
+
 const sync = (refreshExisting = true, openingOnly = false) => {
   if (!api || disposed) return;
+  // Read phase: evaluate eligibility across surfaces before any DOM or filter writes.
+  const toAttach: HTMLElement[] = [];
+  const toRefresh: HTMLElement[] = [];
+  const toRelease: HTMLElement[] = [];
   for (const element of surfaces) {
-    if (openingOnly && !['menu', 'contents', 'control', 'dialog', 'search'].includes(element.dataset.glass ?? '')) continue;
+    if (openingOnly && !OPENING_KINDS.has(element.dataset.glass ?? '')) continue;
+    if (eligible(element)) {
+      if (!attached.has(element)) {
+        toAttach.push(element);
+      } else if (refreshExisting && !element.classList?.contains('is-closing') && !element.closest?.('.is-closing')) {
+        toRefresh.push(element);
+      }
+    } else if (attached.has(element)) {
+      toRelease.push(element);
+    }
+  }
+  // Write phase: detach stale surfaces, attach new surfaces, and refresh retained ones.
+  for (const element of toRelease) release(element);
+  if (toAttach.length) {
+    const reflectionOptions = reflection();
+    for (const element of toAttach) attachElement(element, reflectionOptions);
+  }
+  for (const element of toRefresh) {
     try {
-      if (eligible(element)) {
-        if (!attached.has(element)) {
-          // Keep upstream refraction and reflection, with the accepted narrow edge.
-          api.attach(element, { ...material,
-            blur: glassBlur(element.dataset.glass, element.classList?.contains('article-toc-toggle-surface')), ...reflection() });
-          attached.add(element);
-          element.dataset.glassActive = 'true';
-          // Keep filter definitions alive with the persisted chrome during body swaps.
-          const definitions = document.querySelector('body > svg:has(filter[id^="hyalite-"])');
-          if (definitions?.tagName?.toLowerCase() === 'svg') chrome?.append(definitions);
-        } else if (refreshExisting && !element.classList?.contains('is-closing') && !element.closest?.('.is-closing')) api.refresh(element);
-      } else if (attached.has(element)) release(element);
+      api.refresh(element);
     } catch {
       release(element);
     }
@@ -74,14 +104,23 @@ const sync = (refreshExisting = true, openingOnly = false) => {
 
 const schedule = () => {
   if (!api || disposed) return;
-  // Detach hidden/changing surfaces immediately; rebuild geometry after motion settles.
+  // Read phase: collect stale attached surfaces and newly opening surfaces together.
+  const toRelease: HTMLElement[] = [];
   for (const element of attached) {
-    if (!eligible(element)) release(element);
+    if (!eligible(element)) toRelease.push(element);
+  }
+  const toAttach: HTMLElement[] = [];
+  for (const element of surfaces) {
+    if (!OPENING_KINDS.has(element.dataset.glass ?? '') || attached.has(element)) continue;
+    if (eligible(element)) toAttach.push(element);
+  }
+  // Write phase: detach hidden/changing surfaces immediately, then attach opening menus before next paint.
+  for (const element of toRelease) release(element);
+  if (toAttach.length) {
+    const reflectionOptions = reflection();
+    for (const element of toAttach) attachElement(element, reflectionOptions);
   }
   window.clearTimeout(timer);
-  // Menu layout boxes are already final; Hyalite ignores their entry transform.
-  // Attach before the next paint, then coalesce any later geometry refresh.
-  sync(false, true);
   timer = window.setTimeout(sync, motion.matches ? 0 : 300);
 };
 
@@ -92,8 +131,19 @@ const OBSERVE_OPTIONS: MutationObserverInit = {
   attributeOldValue: true,
   attributeFilter: ['class', 'hidden', 'open', 'data-panel-open', 'data-open', 'data-resizing', 'data-mode'],
 };
-const hasClassToken = (value: string | null, token: string) =>
-  !!value && value.trim().split(/\s+/).includes(token);
+const hasClassToken = (value: string | null, token: string): boolean => {
+  if (!value) return false;
+  const len = token.length;
+  let idx = value.indexOf(token);
+  while (idx !== -1) {
+    const beforeOk = idx === 0 || value.charCodeAt(idx - 1) <= 32;
+    const end = idx + len;
+    const afterOk = end === value.length || value.charCodeAt(end) <= 32;
+    if (beforeOk && afterOk) return true;
+    idx = value.indexOf(token, idx + 1);
+  }
+  return false;
+};
 const isRelevantMutation = (record: MutationRecord) => {
   if (record.attributeName !== 'class') return true;
   const target = record.target as { getAttribute?: (name: string) => string | null } | null;

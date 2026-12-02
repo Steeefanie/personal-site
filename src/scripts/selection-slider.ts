@@ -43,6 +43,7 @@ const HOVER_UNLOCK_DISTANCE = 6;
 const CATCHUP_SPRING = { stiffness: 900, damping: 55 };
 
 let entries: SliderEntry[] = [];
+const entryByGroup = new Map<HTMLElement, SliderEntry>();
 let frame = 0;
 let lastTimestamp = 0;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -191,20 +192,24 @@ const invalidateEntry = (entry: SliderEntry, snap: boolean) => {
   if (snap && entry.mode === 'settled') entry.snapping = true;
 };
 
+const resetHiddenEntry = (entry: SliderEntry) => {
+  entry.initialized = false;
+  entry.tracksDirty = true;
+  entry.slotsDirty = true;
+  entry.cachedOptions = [];
+  entry.cachedSlots = [];
+  entry.mode = 'settled';
+  entry.hoverClientCoord = undefined;
+  entry.dragClientCoord = undefined;
+  entry.dragCaughtUp = false;
+};
+
 const ensureSlots = (entry: SliderEntry): { options: HTMLElement[]; slots: SliderRect[]; bounds?: DOMRect } | null => {
   if (!entry.slotsDirty && entry.initialized && entry.cachedSlots.length) {
     return { options: entry.cachedOptions, slots: entry.cachedSlots };
   }
   if (!entry.group.getClientRects().length) {
-    entry.initialized = false;
-    entry.tracksDirty = true;
-    entry.slotsDirty = true;
-    entry.cachedOptions = [];
-    entry.cachedSlots = [];
-    entry.mode = 'settled';
-    entry.hoverClientCoord = undefined;
-    entry.dragClientCoord = undefined;
-    entry.dragCaughtUp = false;
+    resetHiddenEntry(entry);
     return null;
   }
   const options = groupOptions(entry.group).filter((option) => option.offsetWidth > 0);
@@ -224,6 +229,86 @@ const ensureSlots = (entry: SliderEntry): { options: HTMLElement[]; slots: Slide
   entry.cachedSlots = slots;
   entry.slotsDirty = false;
   return { options, slots, bounds };
+};
+
+/**
+ * Batch DOM reads and writes across all dirty entries so equalizing
+ * `--slider-track` and measuring slots cause at most two layouts total
+ * instead of two forced reflows per slider group.
+ */
+const prepareDirtyEntries = (dirtyEntries: SliderEntry[]): Map<SliderEntry, DOMRect> => {
+  const measuredBounds = new Map<SliderEntry, DOMRect>();
+  if (!dirtyEntries.length) return measuredBounds;
+
+  // Read 0: filter visible groups and their laid-out options.
+  const visible: Array<{ entry: SliderEntry; options: HTMLElement[] }> = [];
+  for (const entry of dirtyEntries) {
+    if (!entry.group.getClientRects().length) {
+      resetHiddenEntry(entry);
+      continue;
+    }
+    const options = groupOptions(entry.group).filter((option) => option.offsetWidth > 0);
+    if (!options.length) {
+      entry.slotsDirty = true;
+      continue;
+    }
+    visible.push({ entry, options });
+  }
+  if (!visible.length) return measuredBounds;
+
+  const trackSync: Array<{ entry: SliderEntry; options: HTMLElement[] }> = [];
+  for (const item of visible) {
+    if (item.entry.tracksDirty) {
+      item.entry.tracksDirty = false;
+      if (item.entry.overhang && item.options.length >= 2) {
+        trackSync.push(item);
+      }
+    }
+  }
+
+  if (trackSync.length) {
+    // Write 1: clear stale track overrides before reading natural option widths.
+    for (const { entry } of trackSync) {
+      entry.group.style.removeProperty('--slider-track');
+    }
+
+    // Read 1: measure natural widths across all overhang groups in one layout.
+    const nextTracks: Array<{ entry: SliderEntry; maxW: number }> = [];
+    for (const { entry, options } of trackSync) {
+      let minW = Infinity;
+      let maxW = 0;
+      for (const option of options) {
+        const w = option.getBoundingClientRect().width;
+        if (w < minW) minW = w;
+        if (w > maxW) maxW = w;
+      }
+      if (maxW - minW > 0.5) {
+        nextTracks.push({ entry, maxW });
+      }
+    }
+
+    // Write 2: apply equalized tracks together.
+    for (const { entry, maxW } of nextTracks) {
+      entry.group.style.setProperty('--slider-track', `${maxW}px`);
+    }
+  }
+
+  // Read 2: measure all dirty groups and slots in one contiguous read batch.
+  for (const { entry, options } of visible) {
+    const bounds = entry.group.getBoundingClientRect();
+    const scale = measureScale(entry.group, bounds);
+    const slots = measureSlots(entry, options, bounds, scale);
+    if (!slots.length) {
+      entry.slotsDirty = true;
+      continue;
+    }
+    entry.cachedOptions = options;
+    entry.cachedSlots = slots;
+    entry.slotsDirty = false;
+    measuredBounds.set(entry, bounds);
+  }
+
+  return measuredBounds;
 };
 
 const findActiveIndex = (options: HTMLElement[], pending?: HTMLElement) => {
@@ -259,19 +344,28 @@ const tick = (timestamp: number) => {
   const dt = lastTimestamp ? Math.max(0.001, Math.min(0.04, (timestamp - lastTimestamp) / 1000)) : 1 / 60;
   lastTimestamp = timestamp;
 
+  const activeEntries: SliderEntry[] = [];
+  const dirtyEntries: SliderEntry[] = [];
+  for (const entry of entries) {
+    if (!entry.active) continue;
+    activeEntries.push(entry);
+    if (entry.slotsDirty || !entry.initialized || !entry.cachedSlots.length) {
+      dirtyEntries.push(entry);
+    }
+  }
+  const measuredBounds = prepareDirtyEntries(dirtyEntries);
+
   const updates: Array<{ entry: SliderEntry; rect: SliderRect }> = [];
   let keepRunning = false;
   const noMotion = reducedMotion.matches;
 
-  for (const entry of entries) {
-    if (!entry.active) continue;
-
-    const measured = ensureSlots(entry);
-    if (!measured) {
+  for (const entry of activeEntries) {
+    if (entry.slotsDirty || !entry.cachedSlots.length) {
       entry.active = false;
       continue;
     }
-    const { options, slots } = measured;
+    const options = entry.cachedOptions;
+    const slots = entry.cachedSlots;
 
     const firstCenter = centerOf(slots[0], entry.vertical);
     const lastCenter = centerOf(slots[slots.length - 1], entry.vertical);
@@ -279,24 +373,31 @@ const tick = (timestamp: number) => {
     const maxCenter = Math.max(firstCenter, lastCenter);
     const clampCenter = (value: number) => Math.max(minCenter, Math.min(maxCenter, value));
 
-    const activeIndex = findActiveIndex(options, entry.pendingOption);
-    if (activeIndex < 0 && entry.mode === 'settled') {
-      entry.active = false;
-      continue;
-    }
-    const anchorCenter = activeIndex >= 0 ? centerOf(slots[activeIndex], entry.vertical) : firstCenter;
-
-    let targetCenter = anchorCenter;
     const pointerCoord = entry.mode === 'drag'
       ? entry.dragClientCoord
       : (entry.mode === 'hover' ? entry.hoverClientCoord : undefined);
+    let activeIndex = -1;
+    let anchorCenter = firstCenter;
+    let targetCenter = firstCenter;
     if (pointerCoord !== undefined) {
-      const bounds = measured.bounds ?? entry.group.getBoundingClientRect();
+      const bounds = measuredBounds.get(entry) ?? entry.group.getBoundingClientRect();
       const scale = measureScale(entry.group, bounds);
       const localCoord = entry.vertical
         ? (pointerCoord - bounds.top) / scale.y - entry.group.clientTop + entry.group.scrollTop
         : (pointerCoord - bounds.left) / scale.x - entry.group.clientLeft + entry.group.scrollLeft;
       targetCenter = clampCenter(localCoord);
+      if (entry.springPos === undefined) {
+        activeIndex = findActiveIndex(options, entry.pendingOption);
+        if (activeIndex >= 0) anchorCenter = centerOf(slots[activeIndex], entry.vertical);
+      }
+    } else {
+      activeIndex = findActiveIndex(options, entry.pendingOption);
+      if (activeIndex < 0 && entry.mode === 'settled') {
+        entry.active = false;
+        continue;
+      }
+      anchorCenter = activeIndex >= 0 ? centerOf(slots[activeIndex], entry.vertical) : firstCenter;
+      targetCenter = anchorCenter;
     }
 
     let needsMoreFrames = false;
@@ -374,7 +475,7 @@ const snapAllSettled = () => {
 const resize = new ResizeObserver((observed) => {
   let any = false;
   for (const item of observed) {
-    const entry = entries.find((candidate) => candidate.group === item.target);
+    const entry = entryByGroup.get(item.target as HTMLElement);
     if (!entry) continue;
     invalidateEntry(entry, true);
     any = true;
@@ -382,16 +483,17 @@ const resize = new ResizeObserver((observed) => {
   if (any) wake();
 });
 
-const reconcile = () => {
+const reconcile = (snap = false) => {
   entries = entries.filter((entry) => {
     if (entry.group.isConnected) return true;
     clearPendingOption(entry);
     resize.unobserve(entry.group);
+    entryByGroup.delete(entry.group);
     return false;
   });
 
   document.querySelectorAll<HTMLElement>(GROUP_SELECTOR).forEach((group) => {
-    if (entries.some((entry) => entry.group === group)) return;
+    if (entryByGroup.has(group)) return;
     const slider = group.querySelector<HTMLElement>(':scope > .selection-slider') ?? document.createElement(group.matches('ol') ? 'li' : 'span');
     slider.className = 'selection-slider';
     slider.setAttribute('aria-hidden', 'true');
@@ -418,6 +520,7 @@ const reconcile = () => {
       cachedSlots: [],
     };
     entries.push(entry);
+    entryByGroup.set(group, entry);
     resize.observe(group);
 
     installTouchSlider(group, {
@@ -556,7 +659,7 @@ const reconcile = () => {
 
   for (const entry of entries) {
     clearPendingOption(entry);
-    invalidateEntry(entry, false);
+    invalidateEntry(entry, snap);
     if (entry.mode !== 'drag') {
       entry.mode = 'settled';
       entry.hoverClientCoord = undefined;
@@ -573,31 +676,49 @@ const reconcile = () => {
 };
 
 new MutationObserver((records) => {
-  let hasNewlyVisible = false;
-  let anyActive = false;
+  const hiddenTargets = new Set<Node>();
+  const selectionHits = new Set<SliderEntry>();
   for (const record of records) {
     const target = record.target;
     if (!(target instanceof Node)) continue;
     if (record.attributeName === 'hidden') {
-      for (const entry of entries) {
-        if (!target.contains(entry.group) && !entry.group.contains(target)) continue;
-        invalidateEntry(entry, true);
-        anyActive = true;
-        if (!entry.initialized && entry.group.getClientRects().length) {
-          hasNewlyVisible = true;
+      hiddenTargets.add(target);
+    } else if (target instanceof Element) {
+      const group = target.closest<HTMLElement>(GROUP_SELECTOR);
+      const entry = group ? entryByGroup.get(group) : undefined;
+      if (entry) selectionHits.add(entry);
+    }
+  }
+
+  let hasNewlyVisible = false;
+  let anyActive = false;
+
+  if (hiddenTargets.size) {
+    for (const entry of entries) {
+      let affected = false;
+      for (const target of hiddenTargets) {
+        if (target.contains(entry.group) || entry.group.contains(target)) {
+          affected = true;
+          break;
         }
       }
-    } else {
-      for (const entry of entries) {
-        if (!entry.group.contains(target)) continue;
-        if (entry.pendingOption && selectedOption(entry.group) === entry.pendingOption) {
-          clearPendingOption(entry);
-        }
-        entry.active = true;
-        anyActive = true;
+      if (!affected) continue;
+      invalidateEntry(entry, true);
+      anyActive = true;
+      if (!entry.initialized && entry.group.getClientRects().length) {
+        hasNewlyVisible = true;
       }
     }
   }
+
+  for (const entry of selectionHits) {
+    if (entry.pendingOption && selectedOption(entry.group) === entry.pendingOption) {
+      clearPendingOption(entry);
+    }
+    entry.active = true;
+    anyActive = true;
+  }
+
   if (hasNewlyVisible) {
     if (frame) {
       cancelAnimationFrame(frame);
@@ -610,13 +731,14 @@ new MutationObserver((records) => {
 }).observe(document.documentElement, {
   subtree: true, attributes: true, attributeFilter: ['aria-current', 'aria-pressed', 'hidden'],
 });
-document.addEventListener('astro:page-load', reconcile);
-addEventListener('pageshow', reconcile);
-addEventListener('site:slider-refresh', () => {
-  reconcile();
-  snapAllSettled();
+document.addEventListener('astro:page-load', () => reconcile());
+addEventListener('pageshow', (event) => {
+  if (event.persisted) reconcile(true);
 });
+addEventListener('site:slider-refresh', () => reconcile(true));
 addEventListener('site:theme-change', snapAllSettled);
 addEventListener('resize', snapAllSettled, { passive: true });
-void document.fonts.ready.then(snapAllSettled);
+if (document.fonts && document.fonts.status !== 'loaded') {
+  void document.fonts.ready.then(snapAllSettled);
+}
 reconcile();

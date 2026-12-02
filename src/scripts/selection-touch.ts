@@ -11,6 +11,7 @@ interface TouchSliderOptions {
 
 const DRAG_THRESHOLD = 6;
 const MAX_VELOCITY = 2400;
+const AUTO_SCROLL_PX_PER_SEC = 720;
 
 export const installTouchSlider = (group: HTMLElement, config: TouchSliderOptions) => {
   let gesture: {
@@ -22,6 +23,7 @@ export const installTouchSlider = (group: HTMLElement, config: TouchSliderOption
     lastAxis: number;
     lastTime: number;
     velocity: number;
+    scroller?: HTMLElement | null;
   } | undefined;
   let suppressClick = false;
   let committing = false;
@@ -47,11 +49,20 @@ export const installTouchSlider = (group: HTMLElement, config: TouchSliderOption
     const bounds = group.getBoundingClientRect();
     if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return;
     const options = config.options();
+    const coord = config.vertical ? y : x;
+    let nearest: HTMLElement | undefined;
+    let nearestDistance = Infinity;
     for (const option of options) {
       const r = option.getBoundingClientRect();
       if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return option;
+      const center = config.vertical ? (r.top + r.bottom) / 2 : (r.left + r.right) / 2;
+      const distance = Math.abs(coord - center);
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearest = option;
+      }
     }
-    return nearestByAxis(config.vertical ? y : x);
+    return nearest;
   };
 
   const endGesture = () => {
@@ -137,37 +148,45 @@ export const installTouchSlider = (group: HTMLElement, config: TouchSliderOption
     const axis = config.vertical ? event.clientY : event.clientX;
     const now = event.timeStamp || Date.now();
 
-    if (!gesture.dragging) {
+    const startedDrag = !gesture.dragging;
+    if (startedDrag) {
       if (Math.max(along, across) < DRAG_THRESHOLD) return;
       if (across > along) { reset(); return; }
       gesture.dragging = true;
       gesture.lastAxis = axis;
       gesture.lastTime = now;
       gesture.velocity = 0;
+      gesture.scroller = config.vertical
+        ? (group.scrollHeight > group.clientHeight
+          ? group
+          : group.closest?.<HTMLElement>('.article-toc-nav, .header-panel, .filter-menu-panel') ?? null)
+        : (group.scrollWidth > group.clientWidth ? group : null);
       try {
         group.setPointerCapture(event.pointerId);
       } catch {
         // Proceed without explicit capture if the host rejects mid-gesture capture.
       }
-      group.classList.add('is-slider-dragging');
     }
     event.preventDefault();
-    if (!config.vertical && group.scrollWidth > group.clientWidth) {
-      const r = group.getBoundingClientRect();
-      if (event.clientX < r.left + 24) group.scrollLeft -= 12;
-      else if (event.clientX > r.right - 24) group.scrollLeft += 12;
-    } else if (config.vertical) {
-      const scroller = group.scrollHeight > group.clientHeight
-        ? group
-        : group.closest?.<HTMLElement>('.article-toc-nav, .header-panel, .filter-menu-panel');
-      if (scroller && scroller.scrollHeight > scroller.clientHeight) {
-        const r = scroller.getBoundingClientRect();
-        if (event.clientY < r.top + 28) scroller.scrollTop -= 12;
-        else if (event.clientY > r.bottom - 28) scroller.scrollTop += 12;
-      }
-    }
 
     const dt = (now - gesture.lastTime) / 1000;
+    const scrollStep = Math.round(
+      AUTO_SCROLL_PX_PER_SEC * Math.max(0.004, Math.min(0.05, dt > 0.001 ? dt : 1 / 60)),
+    );
+    const scroller = gesture.scroller;
+    if (scroller) {
+      if (!config.vertical && scroller.scrollWidth > scroller.clientWidth) {
+        const r = scroller.getBoundingClientRect();
+        if (event.clientX < r.left + 24) scroller.scrollLeft -= scrollStep;
+        else if (event.clientX > r.right - 24) scroller.scrollLeft += scrollStep;
+      } else if (config.vertical && scroller.scrollHeight > scroller.clientHeight) {
+        const r = scroller.getBoundingClientRect();
+        if (event.clientY < r.top + 28) scroller.scrollTop -= scrollStep;
+        else if (event.clientY > r.bottom - 28) scroller.scrollTop += scrollStep;
+      }
+    }
+    if (startedDrag) group.classList.add('is-slider-dragging');
+
     if (dt > 0.001 && dt < 0.15) {
       const instant = (axis - gesture.lastAxis) / dt;
       gesture.velocity = Math.max(-MAX_VELOCITY, Math.min(MAX_VELOCITY, gesture.velocity * 0.45 + instant * 0.55));

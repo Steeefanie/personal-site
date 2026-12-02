@@ -4,10 +4,23 @@ import { glassBlur, glassEngine, hasStaticGlassBackground } from '../lib/glass-p
 
 const SOLID_QUERY = '(prefers-reduced-transparency: reduce), (forced-colors: active), (prefers-contrast: more)';
 const GLASS_CLASSES = ['is-closing', 'glass-surface--static'];
+const GLASS_KINDS = new Set(['navigation', 'contents', 'control', 'menu', 'dialog', 'search']);
+const PANEL_KINDS = new Set(['search', 'dialog']);
 const MAX_DIRECT_CONTEXTS = 6;
 
-const hasClassToken = (value: string | null, token: string) =>
-  !!value && value.trim().split(/\s+/).includes(token);
+const hasClassToken = (value: string | null, token: string): boolean => {
+  if (!value) return false;
+  const len = token.length;
+  let idx = value.indexOf(token);
+  while (idx !== -1) {
+    const beforeOk = idx === 0 || value.charCodeAt(idx - 1) <= 32;
+    const end = idx + len;
+    const afterOk = end === value.length || value.charCodeAt(end) <= 32;
+    if (beforeOk && afterOk) return true;
+    idx = value.indexOf(token, idx + 1);
+  }
+  return false;
+};
 
 const isRelevantMutation = (record: MutationRecord) => {
   if (record.attributeName !== 'class') {
@@ -109,7 +122,11 @@ onPageLoad((scope) => {
   let disposed = false;
   let started = false;
   const cleanup: Array<() => void> = [];
-  const active = new Map<HTMLElement, { release: () => void; update: () => void }>();
+  const active = new Map<HTMLElement, {
+    release: () => void;
+    read: () => { blocked: boolean; size?: { width: number; height: number; radius: number; dpr: number; key: string } };
+    apply: (snapshot: { blocked: boolean; size?: { width: number; height: number; radius: number; dpr: number; key: string } }) => void;
+  }>();
   scope.cleanup(() => {
     disposed = true;
     active.forEach((entry) => entry.release());
@@ -137,19 +154,46 @@ onPageLoad((scope) => {
     // article headings/decks/tags and avoids downsampling an entire long page.
     const collectSections = (container: HTMLElement, includeFooter = false) => {
       const result: HTMLElement[] = [];
+      const maxTileHeight = Math.max(800, innerHeight);
       const visit = (element: HTMLElement) => {
-        if (element.closest('[data-liquid-glass-scene-surface], [data-liquid-glass-ignore]') || ['SCRIPT', 'STYLE'].includes(element.tagName)) return;
+        if (
+          element.hasAttribute?.('data-liquid-glass-scene-surface')
+          || element.hasAttribute?.('data-liquid-glass-ignore')
+          || element.tagName === 'SCRIPT'
+          || element.tagName === 'STYLE'
+        ) return;
         const box = element.getBoundingClientRect();
         if (!box.width || !box.height) return;
-        const children = [...element.children].filter((child): child is HTMLElement => child instanceof HTMLElement);
-        const directText = [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
-        if (box.height > Math.max(800, innerHeight) && children.length && !directText && getComputedStyle(element).backgroundImage === 'none') children.forEach(visit);
-        else result.push(element);
+        if (box.height > maxTileHeight && element.children.length > 0) {
+          let directText = false;
+          for (let i = 0; i < element.childNodes.length; i += 1) {
+            const node = element.childNodes[i];
+            if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) {
+              directText = true;
+              break;
+            }
+          }
+          if (!directText && getComputedStyle(element).backgroundImage === 'none') {
+            for (let i = 0; i < element.children.length; i += 1) {
+              const child = element.children[i];
+              if (child instanceof HTMLElement) visit(child);
+            }
+            return;
+          }
+        }
+        result.push(element);
       };
-      [...container.children].forEach((element) => { if (element instanceof HTMLElement) visit(element); });
+      if (!container.closest?.('[data-liquid-glass-scene-surface], [data-liquid-glass-ignore]')) {
+        for (let i = 0; i < container.children.length; i += 1) {
+          const child = container.children[i];
+          if (child instanceof HTMLElement) visit(child);
+        }
+      }
       if (includeFooter) {
         const footer = document.querySelector<HTMLElement>('.site-footer');
-        if (footer) visit(footer);
+        if (footer && !footer.closest?.('[data-liquid-glass-scene-surface], [data-liquid-glass-ignore]')) {
+          visit(footer);
+        }
       }
       return result;
     };
@@ -201,11 +245,12 @@ onPageLoad((scope) => {
       if (guestbookLayout && guestbookScroll) return { sceneRoot: guestbookLayout, scrollContainer: guestbookScroll };
       return { sceneRoot: root, scrollContainer: null };
     };
+    const pageOrigin = new URL(location.href).origin;
     const isCrossOriginFrame = (frame: HTMLElement) => {
       const src = frame.getAttribute('src') ?? '';
       if (!src) return false;
       try {
-        return new URL(src, location.href).origin !== new URL(location.href).origin;
+        return new URL(src, location.href).origin !== pageOrigin;
       } catch {
         return true;
       }
@@ -241,10 +286,13 @@ onPageLoad((scope) => {
       const holder = document.createElement('div');
       holder.style.cssText = 'position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:inherit;pointer-events:none;opacity:0';
       const tint = document.createElement('div');
-      const panel = ['search', 'dialog'].includes(surface.dataset.glass ?? '');
+      const panel = PANEL_KINDS.has(surface.dataset.glass ?? '');
       tint.style.cssText = `position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;background:var(--glass-fill,var(--glass-tint));box-shadow:var(--glass-selection-shadow)${panel ? ',var(--shadow-overlay)' : ''};opacity:0`;
       surface.append(holder, tint);
+      let presented = false;
       const present = (visible: boolean) => {
+        if (presented === visible) return;
+        presented = visible;
         holder.style.opacity = tint.style.opacity = visible ? '1' : '0';
         if (visible) surface.dataset.webglPresented = 'true';
         else delete surface.dataset.webglPresented;
@@ -323,13 +371,17 @@ onPageLoad((scope) => {
         syncPresentation();
       });
       return {
-        update() {
-          syncPresentation();
-          if (!engine) return;
-          const size = measure();
-          if (size.key === geometry) return;
-          engine.update(options(size));
-          geometry = size.key;
+        read() {
+          const blocked = hasCrossOriginFrameBehind(sceneRoot, surface);
+          const size = engine ? measure() : undefined;
+          return { blocked, size };
+        },
+        apply(snapshot: { blocked: boolean; size?: { width: number; height: number; radius: number; dpr: number; key: string } }) {
+          if (released || disposed) return;
+          present(complete && surface.dataset.webglStatus === 'active' && !snapshot.blocked);
+          if (!engine || !snapshot.size || snapshot.size.key === geometry) return;
+          engine.update(options(snapshot.size));
+          geometry = snapshot.size.key;
         },
         release() {
           released = true;
@@ -346,15 +398,7 @@ onPageLoad((scope) => {
       };
     };
     let frame = 0;
-    const sync = () => {
-      frame = 0;
-      for (const [surface, entry] of active) if (!eligible(surface)) { entry.release(); active.delete(surface); }
-      for (const surface of document.querySelectorAll<HTMLElement>('[data-glass]')) {
-        if (!['navigation', 'contents', 'control', 'menu', 'dialog', 'search'].includes(surface.dataset.glass ?? '') || !eligible(surface)) continue;
-        if (!active.has(surface)) active.set(surface, attach(surface));
-        active.get(surface)?.update();
-      }
-    };
+    const observedSurfaces = new WeakSet<HTMLElement>();
     const schedule = () => { if (!disposed && !frame) frame = requestAnimationFrame(sync); };
     const onMutation = (records: MutationRecord[]) => {
       if (records.some(isRelevantMutation)) schedule();
@@ -363,16 +407,75 @@ onPageLoad((scope) => {
       if (isRelevantTransitionTarget(event.target)) schedule();
     };
     const observer = new MutationObserver(onMutation);
+    const resize = new ResizeObserver(schedule);
+    const observeSurface = (surface: HTMLElement) => {
+      if (observedSurfaces.has(surface)) return;
+      observedSurfaces.add(surface);
+      resize.observe(surface);
+    };
+    const sync = () => {
+      frame = 0;
+      if (disposed) return;
+
+      // Fast path: background tab or reduced transparency releases everything without layout reads.
+      if (solid.matches || document.hidden) {
+        for (const [surface, entry] of active) {
+          entry.release();
+          active.delete(surface);
+        }
+        return;
+      }
+
+      // Read phase: evaluate eligibility and measure retained active surfaces before any DOM mutations.
+      const nextEligible = new Set<HTMLElement>();
+      for (const surface of document.querySelectorAll<HTMLElement>('[data-glass]')) {
+        observeSurface(surface);
+        if (GLASS_KINDS.has(surface.dataset.glass ?? '') && eligible(surface)) {
+          nextEligible.add(surface);
+        }
+      }
+      const snapshots: Array<{
+        entry: { apply: (snapshot: { blocked: boolean; size?: { width: number; height: number; radius: number; dpr: number; key: string } }) => void };
+        snapshot: { blocked: boolean; size?: { width: number; height: number; radius: number; dpr: number; key: string } };
+      }> = [];
+      for (const surface of nextEligible) {
+        const entry = active.get(surface);
+        if (entry) snapshots.push({ entry, snapshot: entry.read() });
+      }
+
+      // Write phase: release removed entries, apply updates to retained entries, and attach new entries.
+      for (const [surface, entry] of active) {
+        if (!nextEligible.has(surface)) {
+          entry.release();
+          active.delete(surface);
+        }
+      }
+      for (const { entry, snapshot } of snapshots) entry.apply(snapshot);
+      for (const surface of nextEligible) {
+        if (!active.has(surface)) active.set(surface, attach(surface));
+      }
+    };
+    const onVisibilityChange = () => {
+      if (disposed) return;
+      if (document.hidden) {
+        if (frame) {
+          cancelAnimationFrame(frame);
+          frame = 0;
+        }
+        sync();
+      } else {
+        schedule();
+      }
+    };
     observer.observe(document.body, {
       subtree: true,
       attributes: true,
       attributeOldValue: true,
       attributeFilter: ['hidden', 'open', 'class', 'inert', 'data-open', 'data-mode', 'data-initialized', 'data-giscus-state'],
     });
-    const resize = new ResizeObserver(schedule);
-    document.querySelectorAll<HTMLElement>('[data-glass]').forEach((surface) => resize.observe(surface));
+    document.querySelectorAll<HTMLElement>('[data-glass]').forEach(observeSurface);
     solid.addEventListener('change', schedule);
-    document.addEventListener('visibilitychange', schedule);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     scope.onWindow('resize', schedule, { passive: true });
     scope.onWindow('animationend', onMotionEnd, true);
     scope.onWindow('transitionend', onMotionEnd, true);
@@ -383,7 +486,7 @@ onPageLoad((scope) => {
     });
     cleanup.push(() => {
       cancelAnimationFrame(frame); observer.disconnect(); resize.disconnect();
-      solid.removeEventListener('change', schedule); document.removeEventListener('visibilitychange', schedule);
+      solid.removeEventListener('change', schedule); document.removeEventListener('visibilitychange', onVisibilityChange);
     });
     schedule();
   };

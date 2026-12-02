@@ -59,7 +59,7 @@ function createHarness({ scrollY = 240, innerHeight = 844, vvHeight = 844, vvTop
     scrollY,
     innerHeight,
     visualViewport,
-    scrollTo: (x, y) => scrollCalls.push([x, y]),
+    scrollTo: (opts) => scrollCalls.push({ ...opts }),
     dispatchEvent: () => true,
     addEventListener: (type, fn) => winListeners.set(type, fn),
     removeEventListener: (type, fn) => { if (winListeners.get(type) === fn) winListeners.delete(type); },
@@ -130,7 +130,7 @@ test('scroll lock syncs visualViewport bounds, adapts keyboard gap, and cleans u
   assert.equal(h.props.size, 0);
   assert.equal(h.docListeners.size, 0);
   assert.equal(h.vvListeners.size, 0);
-  assert.deepEqual(h.scrollCalls, [[0, 320]]);
+  assert.deepEqual(h.scrollCalls, [{ top: 320, behavior: 'instant' }]);
 });
 
 test('touch and wheel guards block backdrop and non-overflowing panels while allowing internal scroll', () => {

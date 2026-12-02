@@ -72,6 +72,7 @@ class FakeElement {
 async function setup({ failDirect = false, failMap = false, solid = false } = {}) {
   const calls = [];
   const winEvents = new Map();
+  const docEvents = new Map();
   let pageInit;
   let pageCleanup;
   let rafQueue = [];
@@ -144,8 +145,8 @@ async function setup({ failDirect = false, failMap = false, solid = false } = {}
       }
       return el;
     },
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(type, fn) { docEvents.set(type, fn); },
+    removeEventListener(type, fn) { if (docEvents.get(type) === fn) docEvents.delete(type); },
   };
   head.append = (node) => {
     calls.push(['head.append', node.tagName, node.src ?? '']);
@@ -195,7 +196,7 @@ async function setup({ failDirect = false, failMap = false, solid = false } = {}
     }
   };
   await flush();
-  return { calls, surfaces, winEvents, flush, mutate: (records) => mutationCb?.(records), cleanup: () => pageCleanup?.() };
+  return { calls, surfaces, winEvents, docEvents, documentObj, flush, mutate: (records) => mutationCb?.(records), cleanup: () => pageCleanup?.() };
 }
 
 test('WebKit glass disables webfont inlining, builds squircle Snell maps, and renders directly per panel', async () => {
@@ -380,5 +381,26 @@ test('docked TOC keeps both toggle and panel static while overlay TOC attaches t
   await state.flush();
   assert.equal(tocToggle.dataset.webglPresented, undefined);
   assert.equal(tocPanel.dataset.webglPresented, undefined);
+  state.cleanup();
+});
+
+test('WebKit glass releases active contexts synchronously when tab becomes hidden', async () => {
+  const state = await setup();
+  assert.equal(state.surfaces[0].dataset.webglPresented, 'true');
+  assert.equal(state.surfaces[1].dataset.webglPresented, 'true');
+
+  // Backgrounding the tab must release contexts immediately without waiting for throttled rAF.
+  state.documentObj.hidden = true;
+  state.docEvents.get('visibilitychange')?.();
+  assert.equal(state.surfaces[0].dataset.webglPresented, undefined);
+  assert.equal(state.surfaces[1].dataset.webglPresented, undefined);
+  assert.equal(state.calls.filter(([name]) => name === 'engine.destroy').length, 2);
+
+  // Returning to foreground schedules re-attachment cleanly.
+  state.documentObj.hidden = false;
+  state.docEvents.get('visibilitychange')?.();
+  await state.flush();
+  assert.equal(state.surfaces[0].dataset.webglPresented, 'true');
+  assert.equal(state.surfaces[1].dataset.webglPresented, 'true');
   state.cleanup();
 });

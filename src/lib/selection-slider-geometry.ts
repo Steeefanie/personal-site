@@ -74,7 +74,8 @@ export const computeOverhangRects = ({
     if (localHalf < maxSafeHalf) maxSafeHalf = localHalf;
   }
 
-  const fixedHalf = Math.max(maxTextWidth / 2, Math.min(endHalf, maxSafeHalf));
+  const maxSpan = Math.max(0, rimRight - rimLeft);
+  const fixedHalf = Math.min(maxSpan / 2, Math.max(maxTextWidth / 2, Math.min(endHalf, maxSafeHalf)));
   const fixedWidth = fixedHalf * 2;
 
   return items.map((item, index) => {
@@ -105,8 +106,12 @@ export const interpolateSliderTrack = (
   const centerOf = (slot: SliderRect) => (vertical ? slot.y + slot.height / 2 : slot.x + slot.width / 2);
   const first = slots[0];
   const last = slots[count - 1];
-  const minEdge = vertical ? first.y : first.x;
-  const maxEdge = vertical ? last.y + last.height : last.x + last.width;
+  const firstStart = vertical ? first.y : first.x;
+  const firstEnd = vertical ? first.y + first.height : first.x + first.width;
+  const lastStart = vertical ? last.y : last.x;
+  const lastEnd = vertical ? last.y + last.height : last.x + last.width;
+  const minEdge = Math.min(firstStart, lastStart);
+  const maxEdge = Math.max(firstEnd, lastEnd);
 
   const firstCenter = centerOf(first);
   const lastCenter = centerOf(last);
@@ -114,12 +119,20 @@ export const interpolateSliderTrack = (
   const highCenter = Math.max(firstCenter, lastCenter);
   const target = Math.max(lowCenter, Math.min(highCenter, axisCenter));
 
-  let segment = count - 2;
-  for (let i = 0; i < count - 1; i += 1) {
-    const c0 = centerOf(slots[i]);
-    const c1 = centerOf(slots[i + 1]);
-    if ((c0 <= target && target <= c1) || (c1 <= target && target <= c0)) {
-      segment = i;
+  const ascending = lastCenter >= firstCenter;
+  let low = 0;
+  let high = count - 2;
+  let segment = high;
+  while (low <= high) {
+    const mid = (low + high) >>> 1;
+    const midStart = centerOf(slots[mid]);
+    const midEnd = centerOf(slots[mid + 1]);
+    if (ascending ? target < midStart : target > midStart) {
+      high = mid - 1;
+    } else if (ascending ? target > midEnd : target < midEnd) {
+      low = mid + 1;
+    } else {
+      segment = mid;
       break;
     }
   }
@@ -137,13 +150,13 @@ export const interpolateSliderTrack = (
   if (vertical) {
     const x = a.x + (b.x - a.x) * t;
     const rawY = target - height / 2;
-    const y = Math.max(minEdge, Math.min(maxEdge - height, rawY));
+    const y = Math.max(minEdge, Math.min(Math.max(minEdge, maxEdge - height), rawY));
     return { x, y, width, height };
   }
 
   const y = a.y + (b.y - a.y) * t;
   const rawX = target - width / 2;
-  const x = Math.max(minEdge, Math.min(maxEdge - width, rawX));
+  const x = Math.max(minEdge, Math.min(Math.max(minEdge, maxEdge - width), rawX));
   return { x, y, width, height };
 };
 
@@ -180,6 +193,18 @@ export const stepSpring = (
   dtSeconds: number,
   params: SpringParams,
 ): { position: number; velocity: number; settled: boolean } => {
+  const safeTargetBase = Number.isFinite(target) ? target : 0;
+  const clampedTarget = params.min !== undefined && params.max !== undefined && params.min <= params.max
+    ? Math.max(params.min, Math.min(params.max, safeTargetBase))
+    : params.min !== undefined
+      ? Math.max(params.min, safeTargetBase)
+      : params.max !== undefined
+        ? Math.min(params.max, safeTargetBase)
+        : safeTargetBase;
+  if (!Number.isFinite(state.position) || !Number.isFinite(state.velocity) || !Number.isFinite(dtSeconds)) {
+    return { position: clampedTarget, velocity: 0, settled: true };
+  }
+
   const clampedDt = Math.max(0, Math.min(dtSeconds, 0.04));
   const steps = Math.max(1, Math.ceil(clampedDt / 0.008));
   const h = clampedDt / steps;
@@ -188,7 +213,7 @@ export const stepSpring = (
   const restitution = params.wallRestitution ?? 0;
 
   for (let i = 0; i < steps; i += 1) {
-    const acc = -params.stiffness * (pos - target) - params.damping * vel;
+    const acc = -params.stiffness * (pos - clampedTarget) - params.damping * vel;
     vel += acc * h;
     pos += vel * h;
 
@@ -201,9 +226,9 @@ export const stepSpring = (
     }
   }
 
-  const settled = Math.abs(pos - target) < 0.08 && Math.abs(vel) < 0.8;
+  const settled = Math.abs(pos - clampedTarget) < 0.08 && Math.abs(vel) < 0.8;
   if (settled) {
-    return { position: target, velocity: 0, settled: true };
+    return { position: clampedTarget, velocity: 0, settled: true };
   }
   return { position: pos, velocity: vel, settled: false };
 };
