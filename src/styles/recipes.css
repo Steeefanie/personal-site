@@ -80,7 +80,6 @@
   align-items: center;
   gap: 24px;
 }
-.recipes-listing .content-list-item > a:hover:where(:root:not([data-input-modality='touch']) *) { padding-right: 0; padding-left: 0; }
 body .recipes-listing[data-view='list'] .content-list { gap: 8px; }
 body .recipes-listing[data-view='list'] .content-list-item > a {
   padding: 16px;
