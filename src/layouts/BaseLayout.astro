@@ -62,18 +62,19 @@ const alternateLocales = locales.filter((candidate) => candidate !== locale);
     <script is:inline data-astro-rerun>
       (() => {
         try {
-          const savedTheme = localStorage.getItem('theme');
-          const theme = savedTheme === 'dark' || savedTheme === 'light'
-            ? savedTheme
+          try { localStorage.removeItem('theme'); } catch (_) { /* Storage may be unavailable. */ }
+          const current = document.documentElement.dataset.theme;
+          const theme = current === 'dark' || current === 'light'
+            ? current
             : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
           document.documentElement.dataset.theme = theme;
           document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#141414' : '#f5f5f5');
           document.querySelector('#site-favicon')?.setAttribute('href', theme === 'dark'
             ? '/brand/favicon-dark-nobg.svg'
             : '/brand/favicon-light-nobg.svg');
-
         } catch (_) {
           document.documentElement.dataset.theme = 'light';
+          document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#f5f5f5');
           document.querySelector('#site-favicon')?.setAttribute('href', '/brand/favicon-light-nobg.svg');
         }
       })();

@@ -223,54 +223,6 @@ svg {
 .search-result-section { color: var(--brand); font-size: calc(var(--font-size-unit) * 0.72); font-weight: 600; text-transform: uppercase; }
 .search-result-description { grid-column: 2; overflow: hidden; color: var(--muted); font-size: calc(var(--font-size-unit) * 0.82); text-overflow: ellipsis; white-space: nowrap; }
 
-html.theme-transition *,
-html.theme-transition *::before,
-html.theme-transition *::after {
-  transition: none !important;
-}
-
-html.theme-transition::view-transition-old(root),
-html.theme-transition::view-transition-new(root) {
-  width: 100%;
-  height: 100%;
-  mix-blend-mode: normal;
-}
-
-html.theme-transition::view-transition-group(root) {
-  top: 0;
-  left: 0;
-  width: var(--theme-viewport-width);
-  height: var(--theme-viewport-height);
-  transform: none;
-  animation: none;
-}
-
-html.theme-transition::view-transition-image-pair(root) {
-  width: 100%;
-  height: 100%;
-  isolation: auto;
-}
-
-html.theme-transition::view-transition-old(root) {
-  z-index: 1;
-  opacity: 1;
-  filter: none;
-  clip-path: none;
-  animation: none;
-}
-
-html.theme-transition::view-transition-new(root) {
-  z-index: 2;
-  opacity: 1;
-  filter: none;
-  animation: theme-reveal var(--theme-duration, var(--motion-theme)) linear both;
-}
-
-@keyframes theme-reveal {
-  0% { clip-path: circle(0 at var(--theme-origin-x) var(--theme-origin-y)); }
-  100% { clip-path: circle(var(--theme-radius) at var(--theme-origin-x) var(--theme-origin-y)); }
-}
-
 .hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(min-content, .48fr);

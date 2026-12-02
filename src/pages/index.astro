@@ -27,10 +27,8 @@ const localeUrls = {
     <script is:inline>
       (() => {
         try {
-          const savedTheme = localStorage.getItem('theme');
-          const theme = savedTheme === 'dark' || savedTheme === 'light'
-            ? savedTheme
-            : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+          try { localStorage.removeItem('theme'); } catch (_) { /* Storage may be unavailable. */ }
+          const theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
           document.documentElement.dataset.theme = theme;
           document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#141414' : '#f5f5f5');
           document.querySelector('#site-favicon')?.setAttribute('href', theme === 'dark'

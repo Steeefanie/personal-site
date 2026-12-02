@@ -245,7 +245,7 @@ src/assets/projects/fuse-bead-pattern-generator/
 | 文件 | 作用 | 修改时的影响范围 |
 | --- | --- | --- |
 | `SiteHeader.astro` | 顶部导航、移动菜单及面板协调 | 全站所有页面 |
-| `ThemeSwitcher.astro` | 深浅主题按钮与扩散动画 | 全站主题切换 |
+| `ThemeSwitcher.astro` | 深浅主题按钮与系统模式同步 | 全站主题切换 |
 | `LanguageSwitcher.astro` | 三语言切换菜单 | 全站语言切换 |
 | `SearchPanel.astro` | 浮层搜索、分类筛选、预索引容错匹配与键盘操作 | 全站搜索 |
 | `GuestbookDialog.astro` | 主页原生 `<dialog>` 留言浮层与滚动条对齐关闭按钮 | 主页留言 |
