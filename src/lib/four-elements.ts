@@ -42,10 +42,12 @@ export function scoreAnswers(answers: Answers) {
       .map((q) => [String(q.id), answers[q.id - 1] as number]));
     const values = Object.values(items);
     const sum = values.reduce((a, b) => a + b, 0);
+    const maxVal = Math.max(...values);
+    const minVal = Math.min(...values);
     return [element, {
       sum, mean: round(sum / 9), normalized: round((sum - 9) / 36 * 100), items,
-      max_items: Object.keys(items).filter((q) => items[q] === Math.max(...values)).map(Number),
-      min_items: Object.keys(items).filter((q) => items[q] === Math.min(...values)).map(Number),
+      max_items: Object.keys(items).filter((q) => items[q] === maxVal).map(Number),
+      min_items: Object.keys(items).filter((q) => items[q] === minVal).map(Number),
     }];
   })) as Record<Element, { sum: number; mean: number; normalized: number; items: Record<string, number>; max_items: number[]; min_items: number[] }>;
   const wins: Record<Element, number> = { wind: 0, water: 0, earth: 0, fire: 0 };

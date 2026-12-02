@@ -4,7 +4,7 @@ import { elementInfo, scoreAnswers, type Answers, type Element } from './four-el
 import { buildNarrativeReport } from './four-elements-report.ts';
 import { reportMethod } from './four-elements-reading.ts';
 import { elementIconLayers, elementIconPalette } from './element-icons.ts';
-import { measurePdfTextWidth, wrapPdfText } from './report-pdf-text.ts';
+import { hasUnsupportedPdfGlyphs, measurePdfTextWidth, wrapPdfText } from './report-pdf-text.ts';
 import { layoutPdfCard, layoutPdfRichText, drawPdfText, drawPdfTextRows, pdfNeedsPage, type PdfTextBlock } from './report-pdf-layout.ts';
 import type { AiReport, ReportCard as AiReportCard } from './four-elements-ai.ts';
 import type { ReportEmphasis } from './report-emphasis.ts';
@@ -25,17 +25,8 @@ export async function createReportPdf(answers: Answers, options: Options = {}): 
   // Assets are already subsetted at build time. Re-subsetting the CJK semibold font
   // can discard outlines in fontkit; embed these small static assets intact.
   const [regular, semibold] = await Promise.all([doc.embedFont(fonts.regular), doc.embedFont(fonts.semibold)]);
-  if (options.ai) {
-    const supported = new Set(regular.getCharacterSet());
-    const strings: string[] = [];
-    const collect = (value: unknown) => {
-      if (typeof value === 'string') strings.push(value);
-      else if (value && typeof value === 'object') Object.values(value).forEach(collect);
-    };
-    collect(options.ai);
-    if (strings.some(text => [...text].some(char => char !== '\n' && !supported.has(char.codePointAt(0)!)))) {
-      throw new Error('AI 解读含字体暂不支持的字符，请重新生成解读后保存。');
-    }
+  if (options.ai && hasUnsupportedPdfGlyphs(options.ai, [regular])) {
+    throw new Error('AI 解读含字体暂不支持的字符，请重新生成解读后保存。');
   }
   doc.setTitle('星象测试 · 个人倾向报告'); doc.setAuthor('Steeefanie');
   doc.setCreator('Steeefanie / Star Elements Report');

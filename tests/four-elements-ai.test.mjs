@@ -174,3 +174,64 @@ test('v4 generation enforces the new plan while v3 remains read-only compatible'
   assert.deepEqual(context.presentation.groups.map(g => g.length), [2, 2]);
   assert.deepEqual(context.presentation.boundaryGaps.map(g => Number(g.toFixed(1))), [4.4]);
 });
+
+test('busy 429 responses do not consume hourly per-IP quota, and validation bounds oversized arrays', async t => {
+  let releaseUpstream;
+  const hold = new Promise(resolve => { releaseUpstream = resolve; });
+  let entered = 0;
+  let bothActive;
+  const activeReady = new Promise(resolve => { bothActive = resolve; });
+  const server = createReportServer({
+    env: {
+      DEEPSEEK_API_KEY: 'test-only-not-a-key',
+      FOUR_ELEMENTS_TRUST_PROXY: 'true',
+      FOUR_ELEMENTS_HOURLY_LIMIT: '1',
+      FOUR_ELEMENTS_DAILY_LIMIT: '10',
+    },
+    fetchImpl: async () => {
+      entered += 1;
+      if (entered <= 2) {
+        if (entered === 2) bothActive();
+        await hold;
+      }
+      return completion();
+    },
+    now: () => Date.UTC(2026, 0, 1, 12, 0, 0),
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const url = `http://127.0.0.1:${server.address().port}/api/v1/four-elements/report`;
+  const postFrom = (ip, body = { answers, consent: true }) => fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:4322', 'X-Real-Ip': ip },
+    body: JSON.stringify(body),
+  });
+
+  // Occupy both concurrency slots with two distinct payloads.
+  const answers2 = [...answers]; answers2[0] = answers2[0] === 5 ? 1 : 5;
+  const answers3 = [...answers]; answers3[1] = answers3[1] === 5 ? 1 : 5;
+  const p1 = postFrom('10.0.0.1', { answers, consent: true });
+  const p2 = postFrom('10.0.0.2', { answers: answers2, consent: true });
+  await activeReady;
+
+  // Third distinct request hits busy 429 without burning 10.0.0.3's hourly quota (limit = 1).
+  assert.equal((await postFrom('10.0.0.3', { answers: answers3, consent: true })).status, 429);
+  releaseUpstream();
+  const [r1, r2] = await Promise.all([p1, p2]);
+  assert.equal(r1.status, 200);
+  assert.equal(r2.status, 200);
+
+  // Within the exact same millisecond, 10.0.0.3 still has its full hourly quota of 1.
+  assert.equal((await postFrom('10.0.0.3', { answers: answers3, consent: true })).status, 200);
+  assert.equal((await postFrom('10.0.0.3', { answers: answers3, consent: true })).status, 429);
+
+  // Oversized evidenceIds array is rejected immediately even with valid duplicate IDs.
+  const hugeEvidence = mockAiReport();
+  hugeEvidence.overview.evidenceIds = Array(200).fill(1).concat([2]);
+  assert.throws(() => validateAiReport(hugeEvidence, answers));
+
+  // Oversized emphasis arrays / huge strings do not crash or allocate unbounded arrays.
+  const hugeEmphasis = mockAiReport();
+  hugeEmphasis.overview.emphasis = Array(1000).fill('超长'.repeat(500));
+  assert.deepEqual(validateAiReport(hugeEmphasis, answers).overview.emphasis, []);
+});

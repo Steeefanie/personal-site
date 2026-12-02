@@ -1,9 +1,23 @@
 /** Optional editorial emphasis, shared by report validation, HTML and PDF. */
 export const emphasisLimits = { minLength: 4, maxLength: 36, maxRatio: .5 };
+const MAX_EMPHASIS_ENTRIES = 64;
 export type EmphasisRange = { start: number; end: number };
 /** Positions refer to the original paragraph, before indentation or PDF wrapping. */
 export type ResolvedEmphasis = ReadonlyMap<string, readonly EmphasisRange[]>;
 export type ReportEmphasis = readonly string[] | ResolvedEmphasis;
+const countCodePoints = (text: string, stopAfter = Infinity): number => {
+  let count = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) i += 1;
+    }
+    count += 1;
+    if (count > stopAfter) return count;
+  }
+  return count;
+};
 const countOccurrences = (text: string, needle: string, stopAt: number): number => {
   let count = 0;
   let index = 0;
@@ -20,10 +34,13 @@ export function literalEmphasis(value: unknown, body: string | string[]): string
   const paragraphs = Array.isArray(body) ? body : [body];
   const seen = new Set<string>();
   const candidates: Array<{ text: string; length: number }> = [];
-  for (const entry of value) {
-    if (typeof entry !== 'string' || seen.has(entry)) continue;
+  const maxUtf16 = emphasisLimits.maxLength * 2;
+  const entryCap = Math.min(value.length, MAX_EMPHASIS_ENTRIES);
+  for (let i = 0; i < entryCap; i += 1) {
+    const entry = value[i];
+    if (typeof entry !== 'string' || entry.length < emphasisLimits.minLength || entry.length > maxUtf16 || seen.has(entry)) continue;
     seen.add(entry);
-    const length = [...entry].length;
+    const length = countCodePoints(entry, emphasisLimits.maxLength);
     if (length >= emphasisLimits.minLength && length <= emphasisLimits.maxLength) {
       candidates.push({ text: entry, length });
     }
@@ -46,7 +63,7 @@ export function literalEmphasis(value: unknown, body: string | string[]): string
 
   const selected: string[] = [];
   for (const paragraph of paragraphs) {
-    const maxAllowed = [...paragraph.trim()].length * emphasisLimits.maxRatio;
+    const maxAllowed = countCodePoints(paragraph.trim()) * emphasisLimits.maxRatio;
     const phrase = candidates.find(candidate => (
       candidate.length <= maxAllowed
       && paragraph.includes(candidate.text)
@@ -61,12 +78,23 @@ export function literalEmphasis(value: unknown, body: string | string[]): string
 
 export function resolveEmphasis(value: unknown, body: string | string[], structuralText: string[] = []): ResolvedEmphasis {
   const paragraphs = Array.isArray(body) ? body : [body];
-  const candidates = Array.isArray(value) ? value.filter(v => typeof v === 'string' && !structuralText.some(text => text.includes(v))) : [];
+  const candidates: string[] = [];
+  if (Array.isArray(value)) {
+    const entryCap = Math.min(value.length, MAX_EMPHASIS_ENTRIES);
+    const maxUtf16 = emphasisLimits.maxLength * 2;
+    for (let i = 0; i < entryCap; i += 1) {
+      const entry = value[i];
+      if (typeof entry !== 'string' || entry.length < emphasisLimits.minLength || entry.length > maxUtf16) continue;
+      if (!structuralText.some(text => text.includes(entry))) candidates.push(entry);
+    }
+  }
   const phrases = literalEmphasis(candidates, paragraphs);
   return new Map(paragraphs.map(text => {
-    const phrase = phrases.find(p => text.includes(p));
-    const start = phrase ? text.indexOf(phrase) : -1;
-    return [text, start < 0 ? [] : [{ start, end: start + phrase!.length }]];
+    for (const phrase of phrases) {
+      const start = text.indexOf(phrase);
+      if (start >= 0) return [text, [{ start, end: start + phrase.length }]];
+    }
+    return [text, []];
   }));
 }
 

@@ -1,7 +1,7 @@
 import { PDFDocument, PDFName, PDFString, rgb, type PDFPage, type RGB } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import { loadReportFonts, type ReportFonts } from './report-fonts.ts';
-import { measurePdfTextWidth, wrapPdfText } from './report-pdf-text.ts';
+import { hasUnsupportedPdfGlyphs, measurePdfTextWidth, wrapPdfText } from './report-pdf-text.ts';
 import { layoutPdfCard, layoutPdfRichText, drawPdfText, drawPdfTextRows, pdfNeedsPage, type PdfTextBlock, type PdfTextRow } from './report-pdf-layout.ts';
 import { scoreAnswers, type Answers } from './seven-traits.ts';
 import { radarGeometry } from './seven-traits-chart-layout.ts';
@@ -29,16 +29,8 @@ export async function createReportPdf(answers: Answers, ai: AiReport, options: O
   const fonts = options.fonts ?? await loadReportFonts();
   const doc = await PDFDocument.create(); doc.registerFontkit(fontkit);
   const [regular, semibold] = await Promise.all([doc.embedFont(fonts.regular), doc.embedFont(fonts.semibold)]);
-  const strings: string[] = [];
-  const seen = new Set<object>();
-  const collect = (v: unknown) => {
-    if (typeof v === 'string') strings.push(v);
-    else if (v && typeof v === 'object' && !seen.has(v)) { seen.add(v); Object.values(v).forEach(collect); }
-  };
-  collect(model);
-  for (const font of [regular, semibold]) {
-    const supported = new Set(font.getCharacterSet());
-    if (strings.some(s => [...s].some(c => c !== '\n' && !supported.has(c.codePointAt(0)!)))) throw new Error('解读中含报告字体暂不支持的字符，请重新生成后保存。');
+  if (hasUnsupportedPdfGlyphs(model, [regular, semibold])) {
+    throw new Error('解读中含报告字体暂不支持的字符，请重新生成后保存。');
   }
   const logo = await doc.embedPng(options.logo ?? await loadLogo());
   doc.setTitle('七宗罪与七美德 · 个人探索报告'); doc.setAuthor('Steeefanie');
@@ -115,7 +107,15 @@ export async function createReportPdf(answers: Answers, ai: AiReport, options: O
           while (end < state.rows.length && height + state.rows[end].cost <= available) height += state.rows[end++].cost;
           return { state, height, end };
         });
-        if (segments.some(s => s.state.offset < s.state.rows.length && s.end === s.state.offset)) { newPage(chapter, true); continue; }
+        if (segments.some(s => s.state.offset < s.state.rows.length && s.end === s.state.offset)) {
+          if (y > START) { newPage(chapter, true); continue; }
+          for (const segment of segments) {
+            if (segment.state.offset < segment.state.rows.length && segment.end === segment.state.offset) {
+              segment.height += segment.state.rows[segment.end].cost;
+              segment.end += 1;
+            }
+          }
+        }
         const height = Math.max(...segments.filter(s => s.end > s.state.offset).map(s => s.height));
         segments.forEach(({ state, end }) => {
           if (end === state.offset) return;

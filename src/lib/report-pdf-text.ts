@@ -2,7 +2,7 @@ import type { PDFFont } from 'pdf-lib';
 
 const unitCharWidthCache = new WeakMap<PDFFont, Map<string, number>>();
 const noLineStart = /[，。；：！？、）”》】]/u;
-const noLineEnd = /[（“《【]$/u;
+const noLineEnd = /[（“《【]/u;
 
 const getUnitWidthMap = (font: PDFFont) => {
   let map = unitCharWidthCache.get(font);
@@ -59,10 +59,10 @@ export function wrapPdfText(text: string, width: number, size: number, font: PDF
     }
     let carry = '';
     let carryUnits = 0;
-    if (noLineStart.test(char) || noLineEnd.test(current)) {
-      carry = current.slice(-1);
-      current = current.slice(0, -1);
-      carryUnits = carry === lastChar ? lastCharUnits : charUnitWidth(unitWidths, font, carry);
+    if (lastChar && (noLineStart.test(char) || noLineEnd.test(lastChar))) {
+      carry = lastChar;
+      current = current.slice(0, current.length - lastChar.length);
+      carryUnits = lastCharUnits;
     }
     if (current) lines.push(current);
     current = carry + char;
@@ -72,4 +72,31 @@ export function wrapPdfText(text: string, width: number, size: number, font: PDF
   }
   if (current) lines.push(current);
   return lines;
+}
+
+export function hasUnsupportedPdfGlyphs(value: unknown, fonts: readonly PDFFont[]): boolean {
+  const supportedSets = fonts.map((font) => new Set(font.getCharacterSet()));
+  const seen = new Set<object>();
+  const checkString = (text: string): boolean => {
+    for (let i = 0; i < text.length; i += 1) {
+      const cp = text.codePointAt(i)!;
+      if (cp > 0xffff) i += 1;
+      if (cp === 10) continue;
+      for (const supported of supportedSets) {
+        if (!supported.has(cp)) return true;
+      }
+    }
+    return false;
+  };
+  const visit = (node: unknown): boolean => {
+    if (typeof node === 'string') return checkString(node);
+    if (node && typeof node === 'object' && !seen.has(node)) {
+      seen.add(node);
+      for (const child of Object.values(node)) {
+        if (visit(child)) return true;
+      }
+    }
+    return false;
+  };
+  return visit(value);
 }

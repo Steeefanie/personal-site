@@ -5,6 +5,46 @@ import { literalEmphasis } from './report-emphasis.ts';
 
 export const aiReportVersion = 'deepseek-report-v4';
 export const legacyAiReportVersion = 'deepseek-report-v3';
+const MAX_RAW_EVIDENCE_IDS = 128;
+const ALL_QUESTION_ID_SET: ReadonlySet<number> = new Set(questions.map(q => q.id));
+const ELEMENT_SET: ReadonlySet<Element> = new Set(elements);
+const ELEMENT_EVIDENCE_IDS = new Map<Element, readonly number[]>(
+  elements.map(element => [
+    element,
+    questions
+      .filter(q => q.type === 'likert'
+        ? q.element === element
+        : q.options.A.element === element || q.options.B.element === element)
+      .map(q => q.id),
+  ]),
+);
+const ELEMENT_EVIDENCE_SET = new Map<Element, ReadonlySet<number>>(
+  [...ELEMENT_EVIDENCE_IDS.entries()].map(([element, ids]) => [element, new Set(ids)]),
+);
+const PAIR_EVIDENCE_IDS = new Map<string, readonly number[]>();
+const PAIR_EVIDENCE_SET = new Map<string, ReadonlySet<number>>();
+for (let i = 0; i < elements.length; i++) {
+  for (let j = i + 1; j < elements.length; j++) {
+    const a = elements[i], b = elements[j];
+    const ids = questions
+      .filter(q => q.type === 'forced_choice'
+        && ((q.options.A.element === a && q.options.B.element === b)
+          || (q.options.A.element === b && q.options.B.element === a)))
+      .map(q => q.id);
+    PAIR_EVIDENCE_IDS.set(`${a}-${b}`, ids);
+    PAIR_EVIDENCE_SET.set(`${a}-${b}`, new Set(ids));
+  }
+}
+
+function elementEvidenceSet(members: Element[]): ReadonlySet<number> {
+  if (members.length === 1) return ELEMENT_EVIDENCE_SET.get(members[0])!;
+  const combined = new Set<number>();
+  for (const member of members) {
+    for (const id of ELEMENT_EVIDENCE_IDS.get(member)!) combined.add(id);
+  }
+  return combined;
+}
+
 export type ReportCard = { title: string; body: string[]; emphasis: string[]; element?: Element };
 type Evidence = { evidenceIds: number[] };
 export interface AiReport {
@@ -29,11 +69,16 @@ export function validateAiReport(value: unknown, answers?: Answers | Score): AiR
       || /\d/u.test(v)) return fail();
     return v.trim();
   };
-  const evidence = (v: unknown, allowed: number[], min = 2, max = allowed.length): number[] => {
-    if (!Array.isArray(v) || !v.every(id => Number.isInteger(id) && allowed.includes(id))) return fail('evidence');
-    const unique = [...new Set(v)] as number[];
-    if (unique.length < min || unique.length > max) return fail('evidence');
-    return unique;
+  const evidence = (v: unknown, allowed: ReadonlySet<number>, min = 2, max = allowed.size): number[] => {
+    if (!Array.isArray(v) || v.length < min || v.length > MAX_RAW_EVIDENCE_IDS) return fail('evidence');
+    const unique = new Set<number>();
+    for (const id of v) {
+      if (typeof id !== 'number' || !Number.isInteger(id) || !allowed.has(id)) return fail('evidence');
+      unique.add(id);
+      if (unique.size > max) return fail('evidence');
+    }
+    if (unique.size < min) return fail('evidence');
+    return [...unique];
   };
   const paragraphs = (v: unknown, max = 3) => {
     if (!Array.isArray(v) || v.length < 1 || v.length > max) return fail('paragraph-count');
@@ -47,43 +92,36 @@ export function validateAiReport(value: unknown, answers?: Answers | Score): AiR
     if (!Array.isArray(p.body) || p.body.length < 1 || p.body.length > 3) return fail('card-body');
     const body = p.body.map(v => text(v, 12, 95));
     if (body.join('').length > 175) return fail('card-length');
-    if (p.element !== undefined && !elements.includes(p.element as Element)) return fail('card-element');
+    if (p.element !== undefined && !ELEMENT_SET.has(p.element as Element)) return fail('card-element');
     return { title: text(p.title, 2, 22), body, emphasis: emphasis(p.emphasis, body), ...(p.element ? { element: p.element as Element } : {}) };
   };
   const root = object(value);
   if (root.version !== aiReportVersion && root.version !== legacyAiReportVersion) return fail();
-  const allIds = questions.map(q => q.id);
   const overview = object(root.overview), integration = object(root.integration), conclusion = object(root.conclusion);
   if (!Array.isArray(root.elements) || root.elements.length !== 4 || !Array.isArray(root.conflicts) || root.conflicts.length !== 6) return fail();
   const seen = new Set<string>();
   const profiles = root.elements.map(v => {
     const p = object(v), element = p.element as Element; location = 'elements';
-    if (!elements.includes(element) || seen.has(element)) return fail();
+    if (!ELEMENT_SET.has(element) || seen.has(element)) return fail();
     seen.add(element); location = `element:${element}`;
-    const ownIds = elementEvidenceIds([element]);
-    return { element, title: text(p.title, 4, 45), paragraphs: paragraphs(p.paragraphs), nuance: text(p.nuance, 8, 180), evidenceIds: evidence(p.evidenceIds, ownIds) };
+    return { element, title: text(p.title, 4, 45), paragraphs: paragraphs(p.paragraphs), nuance: text(p.nuance, 8, 180), evidenceIds: evidence(p.evidenceIds, ELEMENT_EVIDENCE_SET.get(element)!) };
   });
-  const pairs = new Map<string, number[]>();
-  for (let i = 0; i < elements.length; i++) for (let j = i + 1; j < elements.length; j++) {
-    const a = elements[i], b = elements[j];
-    pairs.set(`${a}-${b}`, questions.filter(q => q.type === 'forced_choice'
-      && [a, b].includes(q.options.A.element) && [a, b].includes(q.options.B.element)).map(q => q.id));
-  }
   const pairSeen = new Set<string>();
   const conflicts = root.conflicts.map(v => {
     const p = object(v); location = 'conflicts';
-    if (typeof p.pair !== 'string' || !pairs.has(p.pair) || pairSeen.has(p.pair)) return fail();
-    pairSeen.add(p.pair); location = `pair:${p.pair}`;
-    return { pair: p.pair, interpretation: text(p.interpretation, 25, 240), evidenceIds: evidence(p.evidenceIds, pairs.get(p.pair)!, 2, 2) };
+    const pairAllowed = typeof p.pair === 'string' ? PAIR_EVIDENCE_SET.get(p.pair) : undefined;
+    if (!pairAllowed || pairSeen.has(p.pair as string)) return fail();
+    pairSeen.add(p.pair as string); location = `pair:${p.pair}`;
+    return { pair: p.pair as string, interpretation: text(p.interpretation, 25, 240), evidenceIds: evidence(p.evidenceIds, pairAllowed, 2, 2) };
   });
   if (!Array.isArray(root.readings) || root.readings.length < 1 || root.readings.length > 4) return fail();
   const covered = new Set<Element>();
   const readings = root.readings.map(v => {
     const p = object(v);
-    if (!Array.isArray(p.elements) || !p.elements.length || p.elements.some(e => !elements.includes(e as Element) || covered.has(e as Element))) return fail();
+    if (!Array.isArray(p.elements) || !p.elements.length || p.elements.some(e => !ELEMENT_SET.has(e as Element) || covered.has(e as Element))) return fail();
     const members = p.elements as Element[]; location = `reading:${members.join('-')}`;
     members.forEach(e => covered.add(e));
-    const allowed = elementEvidenceIds(members);
+    const allowed = elementEvidenceSet(members);
     const prose = paragraphs(p.paragraphs);
     if (!['features', 'paired', 'contrast'].includes(p.layout as string) || !Array.isArray(p.cards)) return fail('layout');
     const layout = p.layout as ReadingLayout;
@@ -103,15 +141,15 @@ export function validateAiReport(value: unknown, answers?: Answers | Score): AiR
     if (JSON.stringify(readings.map(r => ({ elements: r.elements, layout: r.layout }))) !== JSON.stringify(plans)) return fail('reading-plan');
   }
   location = 'overview';
-  const overviewResult = { headline: text(overview.headline, 6, 45), summary: text(overview.summary, 60, 180), coreSentence: text(overview.coreSentence, 15, 100), evidenceIds: evidence(overview.evidenceIds, allIds), emphasis: emphasis(overview.emphasis, String(overview.summary)) };
+  const overviewResult = { headline: text(overview.headline, 6, 45), summary: text(overview.summary, 60, 180), coreSentence: text(overview.coreSentence, 15, 100), evidenceIds: evidence(overview.evidenceIds, ALL_QUESTION_ID_SET), emphasis: emphasis(overview.emphasis, String(overview.summary)) };
   location = 'integration';
   if (!Array.isArray(integration.roles) || integration.roles.length !== 4 || !Array.isArray(conclusion.highlights) || conclusion.highlights.length !== 3) return fail('closing-cards');
   const roles = integration.roles.map(card);
   if (new Set(roles.map(c => c.element)).size !== 4 || roles.some(c => !c.element)) return fail('role-elements');
   const integrationProse = paragraphs(integration.paragraphs);
-  const integrationResult = { roles, emphasis: emphasis(integration.emphasis, integrationProse), title: text(integration.title, 5, 45), paragraphs: integrationProse, evidenceIds: evidence(integration.evidenceIds, allIds, 3) };
+  const integrationResult = { roles, emphasis: emphasis(integration.emphasis, integrationProse), title: text(integration.title, 5, 45), paragraphs: integrationProse, evidenceIds: evidence(integration.evidenceIds, ALL_QUESTION_ID_SET, 3) };
   location = 'conclusion';
-  const conclusionResult = { highlights: conclusion.highlights.map(card), emphasis: emphasis(conclusion.emphasis, String(conclusion.summary)), summary: text(conclusion.summary, 25, 180), reflection: text(conclusion.reflection, 15, 150), evidenceIds: evidence(conclusion.evidenceIds, allIds) };
+  const conclusionResult = { highlights: conclusion.highlights.map(card), emphasis: emphasis(conclusion.emphasis, String(conclusion.summary)), summary: text(conclusion.summary, 25, 180), reflection: text(conclusion.reflection, 15, 150), evidenceIds: evidence(conclusion.evidenceIds, ALL_QUESTION_ID_SET) };
   return { version: root.version, overview: overviewResult, elements: profiles, conflicts, readings, integration: integrationResult, conclusion: conclusionResult };
 }
 
@@ -124,8 +162,9 @@ export function validateGeneratedAiReport(value: unknown, answers: Answers): AiR
 
 /** A related forced choice can support an element, whichever option was selected. */
 function elementEvidenceIds(members: Element[]): number[] {
-  return questions.filter(q => q.type === 'likert' ? members.includes(q.element)
-    : Object.values(q.options).some(option => members.includes(option.element))).map(q => q.id);
+  if (members.length === 1) return [...ELEMENT_EVIDENCE_IDS.get(members[0])!];
+  const allowed = elementEvidenceSet(members);
+  return questions.filter(q => allowed.has(q.id)).map(q => q.id);
 }
 
 /** Full original questionnaire and selected answers, alongside authoritative scores. */
@@ -142,10 +181,8 @@ export function buildAiEvidence(answers: Answers) {
     presentation: readingPresentation(scores),
     readingPlan: readingPlans(scores).map(plan => ({ ...plan, allowedEvidenceIds: elementEvidenceIds(plan.elements) })),
     evidencePolicy: {
-      elements: elements.map(element => ({ element, allowedEvidenceIds: elementEvidenceIds([element]) })),
-      conflicts: elements.flatMap((a, i) => elements.slice(i + 1).map(b => ({ pair: `${a}-${b}`,
-        requiredEvidenceIds: questions.filter(q => q.type === 'forced_choice'
-          && [a, b].includes(q.options.A.element) && [a, b].includes(q.options.B.element)).map(q => q.id) }))),
+      elements: elements.map(element => ({ element, allowedEvidenceIds: [...ELEMENT_EVIDENCE_IDS.get(element)!] })),
+      conflicts: [...PAIR_EVIDENCE_IDS.entries()].map(([pair, ids]) => ({ pair, requiredEvidenceIds: [...ids] })),
       rule: '依据只能引用对应 allowedEvidenceIds 中实际支持文字的题号，不要按连续题号猜测元素归属。情境对照必须使用 requiredEvidenceIds。',
     },
     caveat: '本问卷为娱乐与自我探索，不是标准化心理测验，不能诊断或推断真实能力。',
