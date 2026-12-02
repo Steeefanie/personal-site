@@ -26,7 +26,10 @@ onPageLoad((scope) => {
       label.textContent = active?.textContent?.trim() ?? '';
       trigger.dataset.filtered = String(activeValue !== '');
       for (const option of menuOptions) {
-        option.setAttribute('aria-pressed', String((option.dataset.filterMenuValue ?? '') === activeValue));
+        const next = String((option.dataset.filterMenuValue ?? '') === activeValue);
+        if (option.getAttribute('aria-pressed') !== next) {
+          option.setAttribute('aria-pressed', next);
+        }
       }
     };
 

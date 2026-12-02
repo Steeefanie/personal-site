@@ -101,6 +101,7 @@ const scopes = [
   let index: IndexedSearchRecord[] | null = null;
   let indexPromise: Promise<IndexedSearchRecord[]> | null = null;
   let scope: SearchScope = defaultScope;
+  let resultLinks: HTMLAnchorElement[] = [];
   let activeIndex = -1;
   let searchRevision = 0;
 
@@ -161,16 +162,17 @@ const scopes = [
   };
 
   const setActive = (next: number) => {
-    const links = [...(results?.querySelectorAll<HTMLAnchorElement>('a[role="option"]') ?? [])];
-    if (!links.length) {
+    if (!resultLinks.length) {
       activeIndex = -1;
       input?.removeAttribute('aria-activedescendant');
       return;
     }
-    activeIndex = (next + links.length) % links.length;
-    links.forEach((link, index) => link.classList.toggle('is-active', index === activeIndex));
-    input?.setAttribute('aria-activedescendant', links[activeIndex].id);
-    links[activeIndex].scrollIntoView({ block: 'nearest' });
+    if (activeIndex >= 0) resultLinks[activeIndex]?.classList.remove('is-active');
+    activeIndex = (next + resultLinks.length) % resultLinks.length;
+    const current = resultLinks[activeIndex];
+    current.classList.add('is-active');
+    input?.setAttribute('aria-activedescendant', current.id);
+    current.scrollIntoView({ block: 'nearest' });
   };
 
   const renderResults = async () => {
@@ -178,6 +180,7 @@ const scopes = [
     if (!input || !results || !status) return;
     const query = normalize(input.value.trim());
     results.replaceChildren();
+    resultLinks = [];
     activeIndex = -1;
     input.removeAttribute('aria-activedescendant');
     if (!query) {
@@ -227,10 +230,11 @@ const scopes = [
     }
 
     matches.sort((a, b) => Number(a.fuzzy) - Number(b.fuzzy) || b.score - a.score
-      || b.publishTime - a.publishTime);
+      || b.publishTime - a.publishTime || a.record.id.localeCompare(b.record.id));
 
     status.textContent = matches.length ? messages.count[locale](matches.length) : messages.none[locale];
     const fragment = document.createDocumentFragment();
+    const nextLinks: HTMLAnchorElement[] = [];
     matches.forEach(({ record, value, fuzzy }, index) => {
       const item = document.createElement('li');
       const link = document.createElement('a');
@@ -250,7 +254,9 @@ const scopes = [
       link.append(sectionLabel, title, description);
       item.append(link);
       fragment.append(item);
+      nextLinks.push(link);
     });
+    resultLinks = nextLinks;
     results.append(fragment);
   };
 
@@ -263,8 +269,7 @@ const scopes = [
     if (event.key === 'ArrowDown') { event.preventDefault(); setActive(activeIndex + 1); }
     if (event.key === 'ArrowUp') { event.preventDefault(); setActive(activeIndex - 1); }
     if (event.key === 'Enter' && activeIndex >= 0) {
-      const links = results?.querySelectorAll<HTMLAnchorElement>('a[role="option"]');
-      links?.[activeIndex]?.click();
+      resultLinks[activeIndex]?.click();
     }
   });
 

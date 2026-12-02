@@ -94,18 +94,22 @@ export const fuzzySearchWordScore = (
   words: ReadonlyMap<string, number>,
 ): number => {
   let score = 0;
+  // Validate exact-only short terms (< 4 chars) first for O(1) fail-fast before edit-distance scans.
   for (const term of terms) {
-    const limit = term.length < 4 ? 0 : term.length < 8 ? 1 : 2;
+    if (term.length >= 4) continue;
     const exactWeight = words.get(term);
-    if (limit === 0) {
-      if (!exactWeight) return 0;
-      score += exactWeight + 1;
-      continue;
-    }
+    if (!exactWeight) return 0;
+    score += exactWeight + 1;
+  }
+  for (const term of terms) {
+    if (term.length < 4) continue;
+    const limit = term.length < 8 ? 1 : 2;
+    const exactWeight = words.get(term);
     let best = exactWeight ? exactWeight + 1 : 0;
     if (best < 4) {
+      const minPenalty = 1 / (limit + 1);
       for (const [word, weight] of words) {
-        if (weight + 1 <= best) continue;
+        if (weight + 1 - minPenalty <= best) continue;
         if (Math.abs(term.length - word.length) > limit) continue;
         const distance = boundedSpellingDistance(term, word, limit);
         if (distance <= limit) {

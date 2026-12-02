@@ -50,7 +50,7 @@ export const GET: APIRoute = async () => {
         ],
       }])),
     })),
-  ].sort((a, b) => Date.parse(b.publishDate) - Date.parse(a.publishDate));
+  ].sort((a, b) => Date.parse(b.publishDate) - Date.parse(a.publishDate) || a.id.localeCompare(b.id));
 
   return new Response(JSON.stringify(records), {
     headers: {

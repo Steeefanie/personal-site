@@ -43,11 +43,21 @@ export const rememberListingPosition = (section: HTMLElement, listen: typeof win
   try { sessionStorage.removeItem(returnKey); } catch { /* Storage may be unavailable. */ }
 
   let cancelled = false;
-  const cancel = () => { cancelled = true; };
+  let restoreFrame = 0;
+  const cancel = () => {
+    cancelled = true;
+    if (restoreFrame) {
+      cancelAnimationFrame(restoreFrame);
+      restoreFrame = 0;
+    }
+  };
   const restore = () => {
-    if (!cancelled) scrollTo({ top: position.scrollY, behavior: 'instant' });
+    if (!cancelled && location.pathname === pathname) {
+      scrollTo({ top: position.scrollY, behavior: 'instant' });
+    }
   };
   const finish = () => {
+    restoreFrame = 0;
     restore();
     removeEventListener('wheel', cancel);
     removeEventListener('touchstart', cancel);
@@ -59,10 +69,17 @@ export const rememberListingPosition = (section: HTMLElement, listen: typeof win
   listen('touchstart', cancel, { passive: true });
   listen('keydown', cancel);
   listen('pointerdown', cancel);
+  listen('pagehide', () => {
+    cancel();
+    history.scrollRestoration = 'auto';
+  });
   // Restore after filtering, then after pageshow/native scroll restoration.
   // A load handler alone can run before the browser resets a new entry to top.
   restore();
-  const finishAfterPageShow = () => requestAnimationFrame(finish);
+  const finishAfterPageShow = () => {
+    if (cancelled) return;
+    restoreFrame = requestAnimationFrame(finish);
+  };
   if (document.readyState === 'complete') finishAfterPageShow();
   else listen('pageshow', finishAfterPageShow, { once: true });
 };

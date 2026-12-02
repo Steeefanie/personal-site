@@ -30,5 +30,8 @@ export function pairEntries<T extends SiteEntry>(entries: T[]) {
   return [...grouped.entries()]
     .filter((item): item is [string, Localized<T>] => locales.every((locale) => Boolean(item[1][locale])))
     .map(([slug, entriesByLocale]) => ({ slug, locales: entriesByLocale }))
-    .sort((a, b) => b.locales[defaultLocale].data.publishDate.getTime() - a.locales[defaultLocale].data.publishDate.getTime());
+    .sort((a, b) => (
+      b.locales[defaultLocale].data.publishDate.getTime() - a.locales[defaultLocale].data.publishDate.getTime()
+      || a.slug.localeCompare(b.slug)
+    ));
 }
