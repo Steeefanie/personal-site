@@ -200,3 +200,41 @@ test('ordinary taps and mouse movement retain their native click behavior', () =
   f.group.dispatchEvent(click);
   assert.equal(click.defaultPrevented, false);
 });
+
+test('omitting preview skips per-pointermove option queries and hit-testing during drag', () => {
+  let optionQueries = 0;
+  const f = setup(false, { preview: undefined });
+  // Reinstall on a fresh group with counted options() and no preview callback
+  const group = new EventTarget();
+  group.classList = { add() {}, remove() {} };
+  group.hasPointerCapture = () => false;
+  group.setPointerCapture = () => {};
+  group.releasePointerCapture = () => {};
+  group.scrollWidth = group.clientWidth = 300;
+  group.scrollHeight = group.clientHeight = 50;
+  group.getBoundingClientRect = () => ({ left: 0, right: 300, top: 0, bottom: 50 });
+  const commits = [];
+  const options = Array.from({ length: 3 }, (_, index) => ({
+    getBoundingClientRect: () => ({ left: index * 100, right: (index + 1) * 100, top: 0, bottom: 50 }),
+    click: () => commits.push(index),
+  }));
+  installTouchSlider(group, {
+    vertical: false,
+    options: () => { optionQueries++; return options; },
+    selected: () => options[0],
+    track: () => {},
+    reset: () => {},
+  });
+  const fire = (type, x) => {
+    const e = new Event(type, { cancelable: true, bubbles: true });
+    Object.assign(e, { pointerType: 'touch', pointerId: 1, isPrimary: true, clientX: x, clientY: 20 });
+    group.dispatchEvent(e);
+  };
+  fire('pointerdown', 50);
+  const afterDown = optionQueries;
+  for (let x = 80; x <= 250; x += 20) fire('pointermove', x);
+  assert.equal(optionQueries, afterDown, 'pointermove must not query options when preview is omitted');
+  fire('pointerup', 250);
+  assert.deepEqual(commits, [2]);
+  assert.ok(f.commits.length === 0);
+});

@@ -26,7 +26,11 @@ interface SliderEntry {
   springKind: 'follow' | 'settle';
   initialized: boolean;
   snapping: boolean;
+  active: boolean;
+  slotsDirty: boolean;
   tracksDirty: boolean;
+  cachedOptions: HTMLElement[];
+  cachedSlots: SliderRect[];
   width?: string;
   height?: string;
   transform?: string;
@@ -164,7 +168,7 @@ const setPendingOption = (entry: SliderEntry, option: HTMLElement | undefined) =
     entry.pendingTimer = setTimeout(() => {
       if (entry.pendingOption === option) {
         entry.pendingOption = undefined;
-        wake();
+        wakeEntry(entry);
       }
     }, 650);
   }
@@ -173,6 +177,71 @@ const setPendingOption = (entry: SliderEntry, option: HTMLElement | undefined) =
 const clearPendingOption = (entry: SliderEntry) => {
   clearTimeout(entry.pendingTimer);
   entry.pendingOption = undefined;
+};
+
+const wakeEntry = (entry: SliderEntry) => {
+  entry.active = true;
+  wake();
+};
+
+const invalidateEntry = (entry: SliderEntry, snap: boolean) => {
+  entry.tracksDirty = true;
+  entry.slotsDirty = true;
+  entry.active = true;
+  if (snap && entry.mode === 'settled') entry.snapping = true;
+};
+
+const ensureSlots = (entry: SliderEntry): { options: HTMLElement[]; slots: SliderRect[]; bounds?: DOMRect } | null => {
+  if (!entry.slotsDirty && entry.initialized && entry.cachedSlots.length) {
+    return { options: entry.cachedOptions, slots: entry.cachedSlots };
+  }
+  if (!entry.group.getClientRects().length) {
+    entry.initialized = false;
+    entry.tracksDirty = true;
+    entry.slotsDirty = true;
+    entry.cachedOptions = [];
+    entry.cachedSlots = [];
+    entry.mode = 'settled';
+    entry.hoverClientCoord = undefined;
+    entry.dragClientCoord = undefined;
+    entry.dragCaughtUp = false;
+    return null;
+  }
+  const options = groupOptions(entry.group).filter((option) => option.offsetWidth > 0);
+  if (!options.length) return null;
+
+  if (entry.tracksDirty) {
+    syncEqualTrackWidth(entry, options);
+    entry.tracksDirty = false;
+  }
+
+  const bounds = entry.group.getBoundingClientRect();
+  const scale = measureScale(entry.group, bounds);
+  const slots = measureSlots(entry, options, bounds, scale);
+  if (!slots.length) return null;
+
+  entry.cachedOptions = options;
+  entry.cachedSlots = slots;
+  entry.slotsDirty = false;
+  return { options, slots, bounds };
+};
+
+const findActiveIndex = (options: HTMLElement[], pending?: HTMLElement) => {
+  if (pending?.isConnected) {
+    const pendingIdx = options.indexOf(pending);
+    if (pendingIdx >= 0) return pendingIdx;
+  }
+  for (let i = 0; i < options.length; i++) {
+    const option = options[i];
+    const current = option.getAttribute('aria-current');
+    if (current === 'page' || current === 'location' || option.getAttribute('aria-pressed') === 'true') {
+      return i;
+    }
+    if (option.tagName === 'LABEL' && option.querySelector<HTMLInputElement>('input[type="radio"]')?.checked) {
+      return i;
+    }
+  }
+  return -1;
 };
 
 const applyRect = (entry: SliderEntry, rect: SliderRect) => {
@@ -195,30 +264,14 @@ const tick = (timestamp: number) => {
   const noMotion = reducedMotion.matches;
 
   for (const entry of entries) {
-    if (!entry.group.getClientRects().length) {
-      entry.initialized = false;
-      entry.tracksDirty = true;
-      entry.mode = 'settled';
-      entry.hoverClientCoord = undefined;
-      entry.dragClientCoord = undefined;
-      entry.dragCaughtUp = false;
+    if (!entry.active) continue;
+
+    const measured = ensureSlots(entry);
+    if (!measured) {
+      entry.active = false;
       continue;
     }
-    const options = groupOptions(entry.group).filter((option) => option.offsetWidth > 0);
-    if (!options.length) continue;
-
-    if (entry.tracksDirty) {
-      syncEqualTrackWidth(entry, options);
-      entry.tracksDirty = false;
-    }
-
-    const bounds = entry.group.getBoundingClientRect();
-    const scale = measureScale(entry.group, bounds);
-    const localAxis = (coord: number) => entry.vertical
-      ? (coord - bounds.top) / scale.y - entry.group.clientTop + entry.group.scrollTop
-      : (coord - bounds.left) / scale.x - entry.group.clientLeft + entry.group.scrollLeft;
-    const slots = measureSlots(entry, options, bounds, scale);
-    if (!slots.length) continue;
+    const { options, slots } = measured;
 
     const firstCenter = centerOf(slots[0], entry.vertical);
     const lastCenter = centerOf(slots[slots.length - 1], entry.vertical);
@@ -226,18 +279,27 @@ const tick = (timestamp: number) => {
     const maxCenter = Math.max(firstCenter, lastCenter);
     const clampCenter = (value: number) => Math.max(minCenter, Math.min(maxCenter, value));
 
-    const activeOption = (entry.pendingOption?.isConnected ? entry.pendingOption : undefined) ?? selectedOption(entry.group);
-    const activeIndex = activeOption ? options.indexOf(activeOption) : -1;
-    if (activeIndex < 0 && entry.mode === 'settled') continue;
+    const activeIndex = findActiveIndex(options, entry.pendingOption);
+    if (activeIndex < 0 && entry.mode === 'settled') {
+      entry.active = false;
+      continue;
+    }
     const anchorCenter = activeIndex >= 0 ? centerOf(slots[activeIndex], entry.vertical) : firstCenter;
 
     let targetCenter = anchorCenter;
-    if (entry.mode === 'drag' && entry.dragClientCoord !== undefined) {
-      targetCenter = clampCenter(localAxis(entry.dragClientCoord));
-    } else if (entry.mode === 'hover' && entry.hoverClientCoord !== undefined) {
-      targetCenter = clampCenter(localAxis(entry.hoverClientCoord));
+    const pointerCoord = entry.mode === 'drag'
+      ? entry.dragClientCoord
+      : (entry.mode === 'hover' ? entry.hoverClientCoord : undefined);
+    if (pointerCoord !== undefined) {
+      const bounds = measured.bounds ?? entry.group.getBoundingClientRect();
+      const scale = measureScale(entry.group, bounds);
+      const localCoord = entry.vertical
+        ? (pointerCoord - bounds.top) / scale.y - entry.group.clientTop + entry.group.scrollTop
+        : (pointerCoord - bounds.left) / scale.x - entry.group.clientLeft + entry.group.scrollLeft;
+      targetCenter = clampCenter(localCoord);
     }
 
+    let needsMoreFrames = false;
     if (!entry.initialized || entry.snapping || noMotion) {
       entry.springPos = targetCenter;
       entry.springVel = 0;
@@ -261,7 +323,7 @@ const tick = (timestamp: number) => {
           entry.dragCaughtUp = true;
           entry.springPos = targetCenter;
         } else {
-          keepRunning = true;
+          needsMoreFrames = true;
         }
       }
     } else {
@@ -275,8 +337,11 @@ const tick = (timestamp: number) => {
       );
       entry.springPos = next.position;
       entry.springVel = next.velocity;
-      if (!next.settled) keepRunning = true;
+      if (!next.settled) needsMoreFrames = true;
     }
+
+    entry.active = needsMoreFrames;
+    if (needsMoreFrames) keepRunning = true;
 
     const pos = entry.springPos ?? targetCenter;
     const rect = entry.mode === 'settled' && activeIndex >= 0 && Math.abs(pos - anchorCenter) < 0.08 && Math.abs(entry.springVel) < 0.8
@@ -302,14 +367,20 @@ const wake = () => {
 };
 
 const snapAllSettled = () => {
-  for (const entry of entries) {
-    entry.tracksDirty = true;
-    if (entry.mode === 'settled') entry.snapping = true;
-  }
+  for (const entry of entries) invalidateEntry(entry, true);
   wake();
 };
 
-const resize = new ResizeObserver(snapAllSettled);
+const resize = new ResizeObserver((observed) => {
+  let any = false;
+  for (const item of observed) {
+    const entry = entries.find((candidate) => candidate.group === item.target);
+    if (!entry) continue;
+    invalidateEntry(entry, true);
+    any = true;
+  }
+  if (any) wake();
+});
 
 const reconcile = () => {
   entries = entries.filter((entry) => {
@@ -340,15 +411,18 @@ const reconcile = () => {
       springKind: 'settle',
       initialized: false,
       snapping: true,
+      active: true,
+      slotsDirty: true,
       tracksDirty: true,
+      cachedOptions: [],
+      cachedSlots: [],
     };
     entries.push(entry);
     resize.observe(group);
 
     installTouchSlider(group, {
-      options: () => groupOptions(group),
+      options: () => (entry.cachedOptions.length && !entry.slotsDirty ? entry.cachedOptions : groupOptions(group)),
       selected: () => selectedOption(group),
-      preview: () => {},
       track: (clientCoord, velocity) => {
         clearPendingOption(entry);
         if (entry.mode !== 'drag') entry.dragCaughtUp = false;
@@ -357,7 +431,7 @@ const reconcile = () => {
         entry.hoverClientCoord = undefined;
         entry.hoverLock = undefined;
         if (entry.dragCaughtUp) entry.springVel = velocity;
-        wake();
+        wakeEntry(entry);
       },
       release: (_clientCoord, velocity, committed) => {
         entry.mode = 'settled';
@@ -367,7 +441,7 @@ const reconcile = () => {
         entry.springKind = 'settle';
         entry.springVel = velocity * 0.35;
         if (committed?.matches('a[href]')) setPendingOption(entry, committed);
-        wake();
+        wakeEntry(entry);
       },
       reset: () => {
         entry.mode = 'settled';
@@ -375,22 +449,22 @@ const reconcile = () => {
         entry.dragCaughtUp = false;
         entry.hoverClientCoord = undefined;
         entry.springKind = 'settle';
-        wake();
+        wakeEntry(entry);
       },
       vertical,
       requireSelected: () => vertical && isVerticallyScrollable(group),
     });
 
     // Keep hover slider synced under the cursor when wheel/trackpad scrolling.
-    const onScroll = () => { if (entry.mode === 'hover') wake(); };
+    const onScroll = () => { if (entry.mode === 'hover') wakeEntry(entry); };
     group.addEventListener('scroll', onScroll, { passive: true });
     if (vertical) {
       group.closest('.article-toc-nav, .header-panel, .filter-menu-panel')?.addEventListener('scroll', onScroll, { passive: true });
     }
 
-    // Opening menus scale briefly; snap once their entry transform settles.
+    // Opening menus scale briefly; re-measure and snap once their entry transform settles.
     group.closest('.glass-menu')?.addEventListener('animationend', () => {
-      if (entry.mode === 'settled') entry.snapping = true;
+      invalidateEntry(entry, true);
       wake();
     });
 
@@ -404,7 +478,7 @@ const reconcile = () => {
       entry.mode = 'hover';
       entry.hoverClientCoord = entry.vertical ? event.clientY : event.clientX;
       entry.springKind = 'follow';
-      wake();
+      wakeEntry(entry);
     });
 
     group.addEventListener('pointerleave', () => {
@@ -413,7 +487,7 @@ const reconcile = () => {
       entry.hoverClientCoord = undefined;
       entry.hoverLock = undefined;
       entry.springKind = 'settle';
-      wake();
+      wakeEntry(entry);
     });
 
     group.addEventListener('pointerdown', (event) => {
@@ -424,17 +498,17 @@ const reconcile = () => {
 
     group.addEventListener('click', (event) => {
       if (entry.mode === 'drag') return;
-      const options = groupOptions(group).filter((option) => option.offsetWidth > 0);
-      if (!options.length) return;
+      const measured = ensureSlots(entry);
+      if (!measured) return;
+      const { options, slots } = measured;
 
       // Clicking inside the outer overhang rim or gap still selects the nearest option.
       if (event.target === group) {
         if (event.clientX !== 0 || event.clientY !== 0) {
           entry.hoverLock = { x: event.clientX, y: event.clientY };
         }
-        const bounds = group.getBoundingClientRect();
+        const bounds = measured.bounds ?? group.getBoundingClientRect();
         const scale = measureScale(group, bounds);
-        const slots = measureSlots(entry, options, bounds, scale);
         const clickAxis = entry.vertical
           ? (event.clientY - bounds.top) / scale.y - group.clientTop + group.scrollTop
           : (event.clientX - bounds.left) / scale.x - group.clientLeft + group.scrollLeft;
@@ -457,7 +531,7 @@ const reconcile = () => {
       entry.mode = 'settled';
       entry.hoverClientCoord = undefined;
       entry.springKind = 'settle';
-      wake();
+      wakeEntry(entry);
     });
 
     group.addEventListener('pointercancel', () => {
@@ -466,7 +540,7 @@ const reconcile = () => {
       entry.dragClientCoord = undefined;
       entry.dragCaughtUp = false;
       entry.springKind = 'settle';
-      wake();
+      wakeEntry(entry);
     });
 
     group.addEventListener('change', () => {
@@ -476,13 +550,13 @@ const reconcile = () => {
       entry.dragClientCoord = undefined;
       entry.dragCaughtUp = false;
       entry.springKind = 'settle';
-      wake();
+      wakeEntry(entry);
     });
   });
 
   for (const entry of entries) {
     clearPendingOption(entry);
-    entry.tracksDirty = true;
+    invalidateEntry(entry, false);
     if (entry.mode !== 'drag') {
       entry.mode = 'settled';
       entry.hoverClientCoord = undefined;
@@ -498,14 +572,30 @@ const reconcile = () => {
   tick(performance.now());
 };
 
-new MutationObserver(() => {
+new MutationObserver((records) => {
   let hasNewlyVisible = false;
-  for (const entry of entries) {
-    if (entry.pendingOption && selectedOption(entry.group) === entry.pendingOption) {
-      clearPendingOption(entry);
-    }
-    if (!entry.initialized && entry.group.getClientRects().length) {
-      hasNewlyVisible = true;
+  let anyActive = false;
+  for (const record of records) {
+    const target = record.target;
+    if (!(target instanceof Node)) continue;
+    if (record.attributeName === 'hidden') {
+      for (const entry of entries) {
+        if (!target.contains(entry.group) && !entry.group.contains(target)) continue;
+        invalidateEntry(entry, true);
+        anyActive = true;
+        if (!entry.initialized && entry.group.getClientRects().length) {
+          hasNewlyVisible = true;
+        }
+      }
+    } else {
+      for (const entry of entries) {
+        if (!entry.group.contains(target)) continue;
+        if (entry.pendingOption && selectedOption(entry.group) === entry.pendingOption) {
+          clearPendingOption(entry);
+        }
+        entry.active = true;
+        anyActive = true;
+      }
     }
   }
   if (hasNewlyVisible) {
@@ -514,7 +604,7 @@ new MutationObserver(() => {
       frame = 0;
     }
     tick(performance.now());
-  } else {
+  } else if (anyActive) {
     wake();
   }
 }).observe(document.documentElement, {

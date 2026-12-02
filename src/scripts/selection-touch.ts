@@ -1,7 +1,7 @@
 interface TouchSliderOptions {
   options: () => HTMLElement[];
   selected: () => HTMLElement | null | undefined;
-  preview: (option: HTMLElement) => void;
+  preview?: (option: HTMLElement) => void;
   track?: (clientCoord: number, velocity: number) => void;
   release?: (clientCoord: number, velocity: number, committed: HTMLElement | undefined) => void;
   reset: () => void;
@@ -177,8 +177,10 @@ export const installTouchSlider = (group: HTMLElement, config: TouchSliderOption
 
     const trackCoord = axis - gesture.grabOffset;
     config.track?.(trackCoord, gesture.velocity);
-    const option = nearestByAxis(trackCoord);
-    if (option) config.preview(option);
+    if (config.preview) {
+      const option = nearestByAxis(trackCoord);
+      if (option) config.preview(option);
+    }
   }, { passive: false });
 
   group.addEventListener('pointerup', (event) => {
