@@ -32,11 +32,13 @@ if (root && root.dataset.initialized !== 'true') {
   let manualWidth: number | null = null;
   let dragFrame = 0;
   let pendingDragWidth = 0;
+  let resizePointerId: number | null = null;
   let scrollFrame = 0;
   let measurementFrame = 0;
   let closeAnimationTimer = 0;
   scope.cleanup(() => {
     open = false;
+    resizePointerId = null;
     clearTimeout(closeAnimationTimer);
     [dragFrame, scrollFrame, measurementFrame].forEach(cancelAnimationFrame);
     for (const name of ['data-article-toc-open', 'data-article-toc-mode', 'data-article-toc-resizing', 'data-article-toc-layout']) {
@@ -53,6 +55,10 @@ if (root && root.dataset.initialized !== 'true') {
     reportTocContentWidth: 800,
     pageGutter: 30,
   };
+  let cachedNavPadding = 32;
+  let lastHeaderHeight: number | null = null;
+  let lastContentHeight: number | null = null;
+  let measureContext: CanvasRenderingContext2D | null = null;
   let brandElement: HTMLElement | null = null;
   let lastToggleLeft: number | null = null;
   let lastToggleTop: number | null = null;
@@ -75,6 +81,11 @@ if (root && root.dataset.initialized !== 'true') {
       reportTocContentWidth: read('--report-toc-content-width', 800),
       pageGutter: read('--page-gutter', 30),
     };
+    if (panelNav) {
+      const navStyle = getComputedStyle(panelNav);
+      const padding = Number.parseFloat(navStyle.paddingTop) + Number.parseFloat(navStyle.paddingBottom);
+      if (Number.isFinite(padding)) cachedNavPadding = padding;
+    }
   };
   const getBrandElement = () => {
     if (!brandElement?.isConnected) {
@@ -86,7 +97,7 @@ if (root && root.dataset.initialized !== 'true') {
   const layoutViewportWidth = () => document.documentElement.clientWidth;
   let previousLayoutWidth = layoutViewportWidth();
   const panelEdge = () => cachedTokens.tocEdge;
-  const viewportMaximum = () => Math.max(minWidth, Math.min(maxWidth, layoutViewportWidth() - panelEdge() * 2));
+  const viewportMaximum = (vw = layoutViewportWidth()) => Math.max(minWidth, Math.min(maxWidth, vw - panelEdge() * 2));
   const preferredWidth = () => manualWidth ?? automaticWidth;
   const headingTopOffset = () => (
     cachedTokens.headerHeight + cachedTokens.chromeTop
@@ -117,19 +128,24 @@ if (root && root.dataset.initialized !== 'true') {
   };
 
   const syncPanelHeight = () => {
-    const activeList = root.querySelector<HTMLElement>('[data-article-toc-list]');
+    const activeList = tocList?.isConnected ? tocList : root.querySelector<HTMLElement>('[data-article-toc-list]');
     if (!activeList || !panelNav) return;
 
     // Measure the list at its expanded width without resizing the visible shell.
-    root.dataset.measuring = 'true';
-    const navStyle = getComputedStyle(panelNav);
-    const navPadding = Number.parseFloat(navStyle.paddingTop) + Number.parseFloat(navStyle.paddingBottom);
+    const toggleMeasuring = !open;
+    if (toggleMeasuring) root.dataset.measuring = 'true';
     const headerHeight = Math.max(58, panelHeader?.getBoundingClientRect().height ?? 0);
     const listHeight = Math.max(activeList.scrollHeight, activeList.getBoundingClientRect().height);
-    const contentHeight = Math.ceil(headerHeight + listHeight + navPadding);
-    root.style.setProperty('--article-toc-header-height', `${headerHeight}px`);
-    root.style.setProperty('--article-toc-content-height', `${contentHeight}px`);
-    delete root.dataset.measuring;
+    const contentHeight = Math.ceil(headerHeight + listHeight + cachedNavPadding);
+    if (toggleMeasuring) delete root.dataset.measuring;
+    if (headerHeight !== lastHeaderHeight) {
+      lastHeaderHeight = headerHeight;
+      root.style.setProperty('--article-toc-header-height', `${headerHeight}px`);
+    }
+    if (contentHeight !== lastContentHeight) {
+      lastContentHeight = contentHeight;
+      root.style.setProperty('--article-toc-content-height', `${contentHeight}px`);
+    }
   };
 
   const syncLabels = () => {
@@ -140,11 +156,12 @@ if (root && root.dataset.initialized !== 'true') {
     }
   };
 
-  const syncControlPosition = () => {
+  const syncControlPosition = (brandRect?: DOMRect, viewportWidth?: number) => {
     if (panel?.classList.contains('is-closing')) return;
     const headerTop = cachedTokens.chromeTop + (cachedTokens.headerHeight - 56) / 2;
-    const brand = getBrandElement()?.getBoundingClientRect();
-    const left = brand?.left ?? Math.max(16, (layoutViewportWidth() - cachedTokens.contentWide) / 2);
+    const brand = brandRect ?? getBrandElement()?.getBoundingClientRect();
+    const vw = viewportWidth ?? layoutViewportWidth();
+    const left = brand?.left ?? Math.max(16, (vw - cachedTokens.contentWide) / 2);
     const overlay = root.dataset.mode === 'overlay';
     const top = overlay ? headerTop : Math.max(headerTop, (brand?.bottom ?? headerTop + 24) + 24);
     if (left !== lastToggleLeft) {
@@ -165,7 +182,7 @@ if (root && root.dataset.initialized !== 'true') {
     }
   };
 
-  const updateLayoutMode = () => {
+  const updateLayoutMode = (metrics?: { viewportWidth?: number; brand?: DOMRect }) => {
     if (root.hidden) {
       open = false;
       layoutMode = undefined;
@@ -180,10 +197,10 @@ if (root && root.dataset.initialized !== 'true') {
       ? cachedTokens.reportTocContentWidth
       : cachedTokens.contentReading;
     const gutter = cachedTokens.pageGutter;
-    const viewportWidth = layoutViewportWidth();
+    const viewportWidth = metrics?.viewportWidth ?? layoutViewportWidth();
+    const brand = metrics?.brand ?? getBrandElement()?.getBoundingClientRect();
     const originalContentWidth = Math.min(readingWidth, Math.max(0, viewportWidth - gutter * 2));
     const reservedWidth = currentWidth + panelEdge() * 2;
-    const brand = getBrandElement()?.getBoundingClientRect();
     const panelLeft = brand?.left ?? Math.max(panelEdge(), (viewportWidth - cachedTokens.contentWide) / 2);
     const dockedContentLeft = reservedWidth + Math.max(0, (viewportWidth - reservedWidth - originalContentWidth) / 2);
     const actualGap = dockedContentLeft - (panelLeft + currentWidth);
@@ -193,8 +210,10 @@ if (root && root.dataset.initialized !== 'true') {
     layoutMode = mode;
     root.dataset.mode = mode;
     document.documentElement.dataset.articleTocLayout = mode;
-    if (changed) setOpen(mode === 'dock');
-    syncControlPosition();
+    if (changed) {
+      setOpen(mode === 'dock', false, false, !initializing, { skipWidthSync: true, brand, viewportWidth });
+    }
+    syncControlPosition(brand, viewportWidth);
 
     if (open) {
       document.documentElement.dataset.articleTocMode = mode;
@@ -202,26 +221,33 @@ if (root && root.dataset.initialized !== 'true') {
   };
 
   const applyWidth = (value: number) => {
-    currentWidth = clamp(value, minWidth, viewportMaximum());
+    const viewportWidth = layoutViewportWidth();
+    const brand = getBrandElement()?.getBoundingClientRect();
+    currentWidth = clamp(value, minWidth, viewportMaximum(viewportWidth));
     document.documentElement.style.setProperty('--article-toc-width', `${currentWidth}px`);
     resizer?.setAttribute('aria-valuenow', String(Math.round(currentWidth)));
+    updateLayoutMode({ viewportWidth, brand });
     syncPanelHeight();
-    updateLayoutMode();
   };
 
   const measureAutomaticWidth = () => {
     const titles = [...root.querySelectorAll<HTMLElement>('[data-article-toc-title]')];
     if (titles.length === 0) return 300;
 
-    const canvas = document.createElement('canvas');
-    const context = canvas.getContext('2d');
+    measureContext ??= document.createElement('canvas').getContext('2d');
+    const context = measureContext;
     if (!context) return 300;
 
+    const fontByDepth = new Map<number, string>();
     const widths = titles.map((title) => {
-      const style = getComputedStyle(title);
-      context.font = style.font;
       const link = title.closest<HTMLElement>('[data-article-toc-link]');
       const depth = Number(link?.dataset.depth ?? 2);
+      let font = fontByDepth.get(depth);
+      if (font === undefined) {
+        font = getComputedStyle(title).font;
+        fontByDepth.set(depth, font);
+      }
+      context.font = font;
       return context.measureText(title.textContent ?? '').width + (depth === 3 ? 18 : 0);
     }).sort((a, b) => a - b);
 
@@ -261,35 +287,44 @@ if (root && root.dataset.initialized !== 'true') {
   };
 
   const updateActiveHeading = () => {
-    scrollFrame = 0;
+    if (scrollFrame) {
+      cancelAnimationFrame(scrollFrame);
+      scrollFrame = 0;
+    }
     if (root.hidden) return;
-    syncControlPosition();
+    // Batch all layout reads (brand position, scroll height, heading rects) before any DOM writes.
+    const brand = getBrandElement()?.getBoundingClientRect();
+    const viewportWidth = layoutViewportWidth();
     if (cachedHeadings.length === 0 || !cachedHeadings[0].isConnected) {
       refreshHeadingCache();
     }
     const headings = cachedHeadings;
-    if (headings.length === 0) return;
-    const threshold = headingTopOffset();
-    const atPageEnd = window.scrollY > 0
-      && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
-    let active = atPageEnd ? headings[headings.length - 1] : headings[0];
-    if (!atPageEnd) {
-      let low = 0;
-      let high = headings.length - 1;
-      let activeIndex = 0;
-      const limit = threshold + 1;
-      while (low <= high) {
-        const mid = (low + high) >>> 1;
-        if (headings[mid].getBoundingClientRect().top <= limit) {
-          activeIndex = mid;
-          low = mid + 1;
-        } else {
-          high = mid - 1;
+    let nextActive: HTMLAnchorElement | null | undefined;
+    if (headings.length > 0) {
+      const threshold = headingTopOffset();
+      const atPageEnd = window.scrollY > 0
+        && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+      let active = atPageEnd ? headings[headings.length - 1] : headings[0];
+      if (!atPageEnd) {
+        let low = 0;
+        let high = headings.length - 1;
+        let activeIndex = 0;
+        const limit = threshold + 1;
+        while (low <= high) {
+          const mid = (low + high) >>> 1;
+          if (headings[mid].getBoundingClientRect().top <= limit) {
+            activeIndex = mid;
+            low = mid + 1;
+          } else {
+            high = mid - 1;
+          }
         }
+        active = headings[activeIndex];
       }
-      active = headings[activeIndex];
+      nextActive = linksBySlug.get(active.id) ?? null;
     }
-    setActiveLink(linksBySlug.get(active.id) ?? null);
+    syncControlPosition(brand, viewportWidth);
+    if (nextActive !== undefined) setActiveLink(nextActive);
   };
 
   const queueActiveHeadingUpdate = () => {
@@ -297,7 +332,13 @@ if (root && root.dataset.initialized !== 'true') {
     scrollFrame = requestAnimationFrame(updateActiveHeading);
   };
 
-  const setOpen = (nextOpen: boolean, restoreFocus = false, focusCurrentLink = false, animate = !initializing) => {
+  const setOpen = (
+    nextOpen: boolean,
+    restoreFocus = false,
+    focusCurrentLink = false,
+    animate = !initializing,
+    options?: { skipWidthSync?: boolean; brand?: DOMRect; viewportWidth?: number },
+  ) => {
     if (!panel || !toggle) return;
     root.dataset.tocMotion = animate ? 'interactive' : 'initial';
     const animateClose = animate && open && !nextOpen && !matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -317,10 +358,9 @@ if (root && root.dataset.initialized !== 'true') {
     panel.setAttribute('aria-hidden', String(!open));
     panel.inert = !open;
     syncLabels();
-    syncControlPosition();
 
     if (open) {
-      applyWidth(preferredWidth());
+      if (!options?.skipWidthSync) applyWidth(preferredWidth());
       document.documentElement.dataset.articleTocOpen = 'true';
       document.documentElement.dataset.articleTocMode = root.dataset.mode ?? 'overlay';
       requestAnimationFrame(() => {
@@ -341,6 +381,7 @@ if (root && root.dataset.initialized !== 'true') {
         if (focusCurrentLink) current.focus({ preventScroll: true });
       });
     } else {
+      if (!options?.skipWidthSync) syncControlPosition(options?.brand, options?.viewportWidth);
       document.documentElement.removeAttribute('data-article-toc-open');
       document.documentElement.removeAttribute('data-article-toc-mode');
       if (restoreFocus) toggle.focus();
@@ -401,6 +442,7 @@ if (root && root.dataset.initialized !== 'true') {
   resizer?.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return;
     event.preventDefault();
+    resizePointerId = event.pointerId;
     resizer.setPointerCapture(event.pointerId);
     dragStartX = event.clientX;
     dragStartWidth = currentWidth;
@@ -409,7 +451,7 @@ if (root && root.dataset.initialized !== 'true') {
   });
 
   resizer?.addEventListener('pointermove', (event) => {
-    if (!resizer.hasPointerCapture(event.pointerId)) return;
+    if (resizePointerId !== event.pointerId) return;
     pendingDragWidth = dragStartWidth + event.clientX - dragStartX;
     if (dragFrame) return;
     dragFrame = requestAnimationFrame(() => {
@@ -419,14 +461,23 @@ if (root && root.dataset.initialized !== 'true') {
   });
 
   const finishResize = (event: PointerEvent) => {
-    if (!resizer?.hasPointerCapture(event.pointerId)) return;
-    resizer.releasePointerCapture(event.pointerId);
+    if (resizePointerId !== event.pointerId) return;
+    resizePointerId = null;
+    if (resizer?.hasPointerCapture(event.pointerId)) {
+      resizer.releasePointerCapture(event.pointerId);
+    }
+    if (dragFrame) {
+      cancelAnimationFrame(dragFrame);
+      dragFrame = 0;
+      setManualWidth(pendingDragWidth, false);
+    }
     delete root.dataset.resizing;
     document.documentElement.removeAttribute('data-article-toc-resizing');
     saveManualWidth();
   };
   resizer?.addEventListener('pointerup', finishResize);
   resizer?.addEventListener('pointercancel', finishResize);
+  resizer?.addEventListener('lostpointercapture', finishResize);
   resizer?.addEventListener('dblclick', resetAutomaticWidth);
   resizer?.addEventListener('keydown', (event) => {
     if (event.key === 'Home') {
@@ -458,9 +509,10 @@ if (root && root.dataset.initialized !== 'true') {
   });
   if ('ResizeObserver' in window) {
     const observer = new ResizeObserver(() => {
-      if (measurementFrame) return;
+      if (root.dataset.resizing === 'true' || measurementFrame) return;
       measurementFrame = requestAnimationFrame(() => {
         measurementFrame = 0;
+        if (root.dataset.resizing === 'true') return;
         syncPanelHeight();
         updateLayoutMode();
       });
@@ -482,15 +534,22 @@ if (root && root.dataset.initialized !== 'true') {
   refreshAutomaticWidth();
   if (manualWidth !== null) applyWidth(manualWidth);
   updateActiveHeading();
-  void Promise.resolve(document.fonts?.ready).then(() => {
-    if (!root.isConnected) return;
-    refreshTokens();
-    if (manualWidth === null) refreshAutomaticWidth();
-    else syncPanelHeight();
-    updateLayoutMode();
-    queueActiveHeadingUpdate();
+  if (document.fonts && document.fonts.status !== 'loaded') {
+    void document.fonts.ready.then(() => {
+      if (!root.isConnected) return;
+      refreshTokens();
+      if (manualWidth === null) {
+        refreshAutomaticWidth();
+      } else {
+        syncPanelHeight();
+        updateLayoutMode();
+      }
+      queueActiveHeadingUpdate();
+      initializing = false;
+    });
+  } else {
     initializing = false;
-  });
+  }
   const refreshMeasurements = () => {
     refreshTokens();
     refreshLinkCache();
@@ -536,18 +595,21 @@ if (root && root.dataset.initialized !== 'true') {
       layoutMode = undefined;
       root.hidden = false;
       refreshMeasurements();
+      updateActiveHeading();
       window.dispatchEvent(new Event('site:slider-refresh'));
       requestAnimationFrame(() => {
         if (!root.isConnected || root.hidden) return;
         syncPanelHeight();
         updateActiveHeading();
-        window.dispatchEvent(new Event('site:slider-refresh'));
         initializing = false;
       });
     });
   }
-  if (document.readyState === 'complete') refreshMeasurements();
-  else addEventListener('load', refreshMeasurements, { once: true });
-  addEventListener('pageshow', refreshMeasurements);
+  if (document.readyState !== 'complete') {
+    addEventListener('load', refreshMeasurements, { once: true });
+  }
+  addEventListener('pageshow', (event) => {
+    if ((event as PageTransitionEvent).persisted) refreshMeasurements();
+  });
 }
 });
