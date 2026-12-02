@@ -48,26 +48,31 @@ export const visibleContentSize = (
   }
 
   const rowStride = width * 4;
-  let minX = -1;
-  for (let x = 0; x < width && minX < 0; x += 1) {
-    const colStart = minY * rowStride + x * 4 + 3;
-    const colEnd = maxY * rowStride + x * 4 + 3;
-    for (let index = colStart; index <= colEnd; index += rowStride) {
-      if (pixels[index] > 1) { minX = x; break; }
+  let minX = width;
+  let maxX = -1;
+  for (let y = minY; y <= maxY; y += 1) {
+    const rowBase = y * rowStride;
+    if (minX > 0) {
+      const leftLimit = Math.min(minX, width);
+      for (let x = 0; x < leftLimit; x += 1) {
+        if (pixels[rowBase + x * 4 + 3] > 1) {
+          minX = x;
+          break;
+        }
+      }
     }
-  }
-  if (minX < 0) return { width: sourceWidth, height: sourceHeight };
-
-  let maxX = minX;
-  for (let x = width - 1; x > minX; x -= 1) {
-    const colStart = minY * rowStride + x * 4 + 3;
-    const colEnd = maxY * rowStride + x * 4 + 3;
-    let found = false;
-    for (let index = colStart; index <= colEnd; index += rowStride) {
-      if (pixels[index] > 1) { found = true; break; }
+    if (maxX < width - 1) {
+      const rightLimit = Math.max(maxX, minX - 1);
+      for (let x = width - 1; x > rightLimit; x -= 1) {
+        if (pixels[rowBase + x * 4 + 3] > 1) {
+          maxX = x;
+          break;
+        }
+      }
     }
-    if (found) { maxX = x; break; }
+    if (minX === 0 && maxX === width - 1) break;
   }
+  if (minX >= width || maxX < minX) return { width: sourceWidth, height: sourceHeight };
 
   if (minX === 0 && maxX === width - 1 && minY === 0 && maxY === height - 1) {
     return { width: sourceWidth, height: sourceHeight };

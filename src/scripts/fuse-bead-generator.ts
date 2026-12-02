@@ -255,6 +255,7 @@ const setFile = async (file: File) => {
       if (sourceHeaderWidth > 0 && sourceHeaderHeight > 0) decodedSize = { width: sourceHeaderWidth, height: sourceHeaderHeight };
       if (visibleHeaderWidth > 0 && visibleHeaderHeight > 0) visibleSize = { width: visibleHeaderWidth, height: visibleHeaderHeight };
       const converted = await response.blob();
+      if (requestVersion !== selectionVersion) return;
       candidateUrl = URL.createObjectURL(converted);
     } else {
       candidateUrl = URL.createObjectURL(file);
@@ -441,6 +442,8 @@ form?.addEventListener('submit', async (event) => {
 });
 
 const releaseResources = () => {
+  selectionVersion += 1;
+  generationVersion += 1;
   cancelPreview();
   generationController?.abort();
   generationController = null;
