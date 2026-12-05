@@ -23,10 +23,11 @@ let loading: Promise<void> | undefined;
 // skips the optional desaturation blend: its mask/composite quantization leaves
 // 1-level luminance bands even on a uniform neutral backdrop. sat=1 is upstream's
 // documented bypass; it does not change displacement, dispersion, blur or light.
-const material = { blur: 2, materialize: 0, shade: 0.18, edgeW: 2 };
+// The glass stylesheet owns the rim. Hyalite lights the refraction from above.
+const material = { blur: 2, materialize: 0, shade: 0.18, edgeW: 2, edge: 0, light: 0 };
 const reflection = () => document.documentElement.dataset.theme === 'dark'
-  ? { edge: 0.03, rim: 0.35, sat: 1 }
-  : { edge: api!.DEFAULTS.edge, rim: api!.DEFAULTS.rim, sat: api!.DEFAULTS.sat };
+  ? { rim: 0.35, sat: 1 }
+  : { rim: api!.DEFAULTS.rim, sat: api!.DEFAULTS.sat };
 
 const release = (element: HTMLElement) => {
   delete element.dataset.glassActive;
@@ -53,7 +54,6 @@ const eligible = (element: HTMLElement) => {
 
 const attachElement = (element: HTMLElement, reflectionOptions: ReturnType<typeof reflection>) => {
   try {
-    // Keep upstream refraction and reflection, with the accepted narrow edge.
     api!.attach(element, {
       ...material,
       blur: glassBlur(element.dataset.glass, element.classList?.contains('article-toc-toggle-surface')),

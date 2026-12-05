@@ -242,16 +242,17 @@ test('a search panel sibling background and pinned close lens follow the search 
   assert.equal(state.active.has(close), false);
 });
 
-test('light surfaces adapt edge lighting without overriding refraction geometry', async () => {
+test('light surfaces illuminate refraction from above and leave the rim to CSS', async () => {
   const state = await setup();
   state.contents.dataset.open = 'true'; state.mutate(); state.flush();
   for (const [, element, options] of state.calls.filter(([call]) => call === 'attach')) {
-    assert.deepEqual(Object.keys(options).sort(), ['blur', 'edge', 'edgeW', 'materialize', 'rim', 'sat', 'shade']);
+    assert.deepEqual(Object.keys(options).sort(), ['blur', 'edge', 'edgeW', 'light', 'materialize', 'rim', 'sat', 'shade']);
     assert.equal(options.blur, element.dataset.glass === 'navigation' ? 2 : 3);
     assert.equal(options.materialize, 0);
     assert.equal(options.shade, 0.18);
     assert.equal(options.edgeW, 2);
-    assert.equal(options.edge, 0.32);
+    assert.equal(options.edge, 0);
+    assert.equal(options.light, 0);
     assert.equal(options.rim, 1.76);
     assert.equal(options.sat, 0.86);
   }
@@ -261,11 +262,9 @@ test('themes share refraction and lighting footprint while adapting reflection b
   const light = await setup({ theme: 'light' });
   const dark = await setup({ theme: 'dark' });
   const options = state => state.calls.find(([call]) => call === 'attach')[2];
-  const { edge: lightEdge, rim: lightRim, sat: lightSat, ...lightOptics } = options(light);
-  const { edge: darkEdge, rim: darkRim, sat: darkSat, ...darkOptics } = options(dark);
+  const { rim: lightRim, sat: lightSat, ...lightOptics } = options(light);
+  const { rim: darkRim, sat: darkSat, ...darkOptics } = options(dark);
   assert.deepEqual(JSON.parse(JSON.stringify(lightOptics)), JSON.parse(JSON.stringify(darkOptics)));
-  assert.equal(lightEdge, 0.32);
-  assert.equal(darkEdge, 0.03);
   assert.equal(lightRim, 1.76);
   assert.equal(darkRim, 0.35);
   assert.equal(lightSat, 0.86);
@@ -273,8 +272,7 @@ test('themes share refraction and lighting footprint while adapting reflection b
   dark.document.documentElement.dataset.theme = 'light';
   dark.events.get('site:theme-change')();
   const update = dark.calls.find(([call]) => call === 'setOpts')[1];
-  assert.deepEqual(Object.keys(update).sort(), ['edge', 'rim', 'sat']);
-  assert.equal(update.edge, 0.32);
+  assert.deepEqual(Object.keys(update).sort(), ['rim', 'sat']);
   assert.equal(update.rim, 1.76);
   assert.equal(update.sat, 0.86);
   assert.equal(dark.calls.filter(([call]) => call === 'attach').length, 1);

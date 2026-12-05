@@ -5,7 +5,6 @@ import { glassBlur, glassEngine, hasStaticGlassBackground } from '../lib/glass-p
 const SOLID_QUERY = '(prefers-reduced-transparency: reduce), (forced-colors: active), (prefers-contrast: more)';
 const GLASS_CLASSES = ['is-closing', 'glass-surface--static'];
 const GLASS_KINDS = new Set(['navigation', 'contents', 'control', 'menu', 'dialog', 'search']);
-const PANEL_KINDS = new Set(['search', 'dialog']);
 const MAX_DIRECT_CONTEXTS = 6;
 
 const hasClassToken = (value: string | null, token: string): boolean => {
@@ -284,10 +283,9 @@ onPageLoad((scope) => {
       const beforeIsolation = surface.style.isolation;
       surface.style.isolation = 'isolate';
       const holder = document.createElement('div');
-      holder.style.cssText = 'position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:inherit;pointer-events:none;opacity:0';
+      holder.style.cssText = 'position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:inherit;corner-shape:inherit;pointer-events:none;opacity:0';
       const tint = document.createElement('div');
-      const panel = PANEL_KINDS.has(surface.dataset.glass ?? '');
-      tint.style.cssText = `position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;background:var(--glass-fill,var(--glass-tint));box-shadow:var(--glass-selection-shadow)${panel ? ',var(--shadow-overlay)' : ''};opacity:0`;
+      tint.style.cssText = 'position:absolute;inset:0;z-index:-1;border-radius:inherit;corner-shape:inherit;pointer-events:none;background:var(--glass-fill,var(--glass-tint));box-shadow:var(--glass-surface-shadow);opacity:0';
       surface.append(holder, tint);
       let presented = false;
       const present = (visible: boolean) => {
