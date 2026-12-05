@@ -43,7 +43,6 @@
 
 .recipe-view-switch button[aria-pressed='true'] { color: var(--brand-interactive); }
 .recipe-view-switch svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
-.recipe-view-switch .recipe-view-list-icon circle { fill: currentColor; stroke: none; }
 
 /* All views use the same baked 256 px canvas, without subject-specific CSS scaling. */
 .recipe-media {

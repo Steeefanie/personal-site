@@ -75,8 +75,8 @@ html.guestbook-open .top-chrome {
   right: calc(24px + var(--overlay-scrollbar-width, 0px));
   isolation: isolate;
   display: grid;
-  width: 44px;
-  height: 44px;
+  width: var(--overlay-close-size);
+  height: var(--overlay-close-size);
   padding: 0;
   margin: 0;
   place-items: center;
@@ -115,8 +115,6 @@ html.guestbook-open .top-chrome {
 .guestbook-close svg {
   position: relative;
   z-index: 1;
-  width: 20px;
-  height: 20px;
 }
 
 .guestbook-scroll {
@@ -157,9 +155,9 @@ html.guestbook-open .top-chrome {
 .guestbook-info h2 {
   display: flex;
   align-items: center;
-  min-height: 44px;
+  min-height: var(--overlay-close-size);
   font-size: var(--font-size-home-section-title);
-  padding-right: 56px;
+  padding-right: calc(var(--overlay-close-size) + 12px);
 }
 
 .guestbook-info > p {

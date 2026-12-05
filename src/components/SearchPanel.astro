@@ -1,4 +1,5 @@
 ---
+import CloseIcon from './CloseIcon.astro';
 import LocalizedText from './LocalizedText.astro';
 import { text, ui } from '../lib/i18n';
 import { localeFromPathname } from '../lib/routes';
@@ -22,7 +23,7 @@ const scopes = [
   <div class="search-panel-shell">
     <button class="guestbook-close search-close" type="button" data-panel-close aria-label={text('关闭搜索', '關閉搜尋', 'Close search')[locale]}>
       <span class="guestbook-close-surface glass-surface" data-glass="control" aria-hidden="true"></span>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
+      <CloseIcon />
     </button>
     <div class="site-shell panel-inner search-panel-inner" data-scroll-lock-allow>
       <div class="search-panel-heading">

@@ -1,4 +1,5 @@
 ---
+import ListIcon from './ListIcon.astro';
 import { text, type Locale } from '../lib/i18n';
 
 interface Props { locale: Locale }
@@ -15,19 +16,17 @@ const labels = {
   <span class="selection-slider" aria-hidden="true" data-liquid-glass-ignore></span>
   <button type="button" data-view-option="grid" aria-pressed="true" aria-label={labels.grid[locale]} title={labels.grid[locale]}>
     <svg viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.2"></rect>
-      <rect x="14" y="3.5" width="6.5" height="6.5" rx="1.2"></rect>
-      <rect x="3.5" y="14" width="6.5" height="6.5" rx="1.2"></rect>
-      <rect x="14" y="14" width="6.5" height="6.5" rx="1.2"></rect>
+      <!-- Fit the 18.5-unit stroked grid to 14px in the 19px icon box. -->
+      <g transform="translate(12 12) scale(.955903) translate(-12 -12)">
+        <rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.2"></rect>
+        <rect x="14" y="3.5" width="6.5" height="6.5" rx="1.2"></rect>
+        <rect x="3.5" y="14" width="6.5" height="6.5" rx="1.2"></rect>
+        <rect x="14" y="14" width="6.5" height="6.5" rx="1.2"></rect>
+      </g>
     </svg>
   </button>
   <button type="button" data-view-option="list" aria-pressed="false" aria-label={labels.list[locale]} title={labels.list[locale]}>
-    <svg class="recipe-view-list-icon" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="5" cy="6" r="1.25"></circle>
-      <circle cx="5" cy="12" r="1.25"></circle>
-      <circle cx="5" cy="18" r="1.25"></circle>
-      <path d="M9 6h10M9 12h10M9 18h10"></path>
-    </svg>
+    <ListIcon />
   </button>
 </div>
 

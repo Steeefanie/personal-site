@@ -147,7 +147,13 @@
   .fe-page :is(.fe-result-hero, .fe-analysis) { border-radius: 16px; box-shadow: none; }
   .fe-page .questionnaire-actions, .fe-page .fe-quiz-actions { padding-block: 16px; }
   .fe-clear-dialog { border: 1px solid var(--glass-border); border-radius: 28px; background: var(--glass-bg); box-shadow: var(--glass-highlight), var(--shadow-overlay); }
-  .guestbook-dialog, .search-panel { border: 0; border-radius: 28px; background: transparent; box-shadow: var(--shadow-overlay); }
+  .guestbook-dialog, .search-panel {
+    --overlay-close-size: 48px;
+    border: 0;
+    border-radius: 28px;
+    background: transparent;
+    box-shadow: var(--shadow-overlay);
+  }
   .guestbook-close { border-radius: 50%; background: transparent; }
   .service-page .generator-shell { border-radius: 16px; box-shadow: none; }
   .service-page :is(.upload-zone, .preview-stage, .size-input, .mode-option > span) { border-radius: 16px; }
@@ -232,6 +238,7 @@
     .filter-menu-trigger,
     .filter-menu-panel,
     .recipe-view-switch,
+    .search-field-wrap,
     .search-scopes,
     .radio-slider-group,
     .size-input,
@@ -282,7 +289,6 @@
   }
   .primary-nav { padding: 4px 11px; }
   .header-utilities { display: flex; align-items: center; gap: 2px; }
-  .header-utilities > .utility-button { width: 48px; height: 48px; }
   .primary-nav > .nav-link, .header-utilities > .utility-button { position: relative; z-index: 1; }
   .header-utilities .utility-button:is(:hover:where(:root:not([data-input-modality='touch']) *), :focus-visible, [aria-expanded='true']) {
     background: transparent;

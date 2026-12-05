@@ -1,4 +1,6 @@
 ---
+import CloseIcon from './CloseIcon.astro';
+import ListIcon from './ListIcon.astro';
 import LocalizedText from './LocalizedText.astro';
 import { text, type Locale } from '../lib/i18n';
 import '../styles/article-toc.css';
@@ -49,15 +51,8 @@ const labels = {
       data-close-label={labels.close[locale]}
     >
       <span class="article-toc-toggle-surface glass-surface" data-glass="contents" aria-hidden="true"></span>
-      <svg class="article-toc-list-icon" viewBox="0 0 24 24" aria-hidden="true">
-        <circle cx="5" cy="6" r="1.25"></circle>
-        <circle cx="5" cy="12" r="1.25"></circle>
-        <circle cx="5" cy="18" r="1.25"></circle>
-        <path d="M9 6h10M9 12h10M9 18h10"></path>
-      </svg>
-      <svg class="article-toc-close-icon" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="m7 7 10 10M17 7 7 17"></path>
-      </svg>
+      <ListIcon class="article-toc-list-icon" />
+      <CloseIcon class="article-toc-close-icon" />
     </button>
 
     <aside

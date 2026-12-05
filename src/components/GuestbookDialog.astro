@@ -1,4 +1,5 @@
 ---
+import CloseIcon from './CloseIcon.astro';
 import GiscusComments from './GiscusComments.astro';
 import LocalizedText from './LocalizedText.astro';
 import { ui } from '../lib/i18n';
@@ -25,9 +26,7 @@ const locale = localeFromPathname(Astro.url.pathname);
       aria-label={ui.guestbook.close[locale]}
     >
       <span class="guestbook-close-surface glass-surface" data-glass="control" aria-hidden="true"></span>
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M6 6L18 18M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
-      </svg>
+      <CloseIcon />
     </button>
     <div class="guestbook-scroll" data-scroll-lock-allow>
       <div class="guestbook-layout">
