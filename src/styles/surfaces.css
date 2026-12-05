@@ -67,8 +67,6 @@
   .has-selection-slider { position: relative; isolation: isolate; }
   .has-selection-slider > :is(.filter-chip, .nav-link) { position: relative; z-index: 1; }
   .has-selection-slider > :is(.filter-chip, .nav-link):is(:hover:where(:root:not([data-input-modality='touch']) *), [aria-pressed='true'], [aria-current='page']) { background: transparent; }
-  .has-selection-slider > :is(.filter-chip, .nav-link):hover:where(:root:not([data-input-modality='touch']) *):not([aria-pressed='true']):not([aria-current='page']) { color: var(--text); }
-  .has-selection-slider > .filter-chip:hover:where(:root:not([data-input-modality='touch']) *):not([aria-pressed='true']) { color: var(--muted); }
   .selection-slider {
     position: absolute;
     top: 0;

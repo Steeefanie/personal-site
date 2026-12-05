@@ -27,8 +27,7 @@
   .glass-button:is(:hover:where(:root:not([data-input-modality='touch']) *), :focus-visible, :active):not(:disabled),
   body .fe-page .fe-app button:not(.fe-score-row, .st-butterfly-row, .report-signal-chip):is(:hover:where(:root:not([data-input-modality='touch']) *), :focus-visible, :active):not(:disabled),
   body .service-page :is(button, .download-button):is(:hover:where(:root:not([data-input-modality='touch']) *), :focus-visible, :active):not(:disabled),
-  body .fe-page .fe-options label:is(:hover:where(:root:not([data-input-modality='touch']) *), :focus-within) > span,
-  body .service-page :is(.side-switch label, .mode-option):is(:hover:where(:root:not([data-input-modality='touch']) *), :focus-within) > span {
+  body .fe-page .fe-options label:is(:hover:where(:root:not([data-input-modality='touch']) *), :focus-within) > span {
     color: var(--brand-interactive);
   }
   body .fe-page .fe-app button.report-save-button {
@@ -134,11 +133,9 @@
     }
   }
   body .service-page .mode-option strong { font-size: inherit; font-weight: inherit; }
-  body :is(.service-page, .fe-page) .radio-slider-group label:is(:hover:where(:root:not([data-input-modality='touch']) *), :focus-within) > span { color: var(--text); }
   body :is(.service-page, .fe-page) .radio-slider-group input:checked + span { color: var(--brand-readable); }
   body .fe-page .radio-slider-group input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
-  body .service-page .side-switch.radio-slider-group label > span,
-  body .service-page .side-switch.radio-slider-group label:is(:hover:where(:root:not([data-input-modality='touch']) *), :focus-within) > span { color: var(--muted); }
+  body .service-page .side-switch.radio-slider-group label > span { color: var(--muted); }
   body .service-page .side-switch.radio-slider-group input:checked + span { color: var(--brand-readable); }
   body .service-page .file-summary [data-file-remove],
   body .service-page .file-summary [data-file-remove]:focus-visible,
@@ -224,7 +221,6 @@
   .article-toc-nav .toc-choice-group a { z-index: 1; padding: 8px 16px; border-radius: 24px; background: transparent; }
   .article-toc-nav .toc-choice-group a:is(:hover:where(:root:not([data-input-modality='touch']) *), :focus-visible, [aria-current]) { background: transparent; }
   .article-toc-nav .toc-choice-group a[data-depth='3'] { padding-left: 34px; }
-  .article-toc-nav .toc-choice-group a:hover:where(:root:not([data-input-modality='touch']) *) { color: var(--text); }
   .article-toc-nav .toc-choice-group a[aria-current='location'] { color: var(--brand-readable); }
   .article-toc-nav .toc-choice-group a::before { display: none; }
   .toc-choice-group > .selection-slider { border-radius: 24px; }
