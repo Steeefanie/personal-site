@@ -123,8 +123,12 @@ html.guestbook-open .top-chrome {
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+  scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
+}
+
+.guestbook-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 .guestbook-layout {
@@ -134,7 +138,7 @@ html.guestbook-open .top-chrome {
   grid-template-columns: minmax(0, 1fr);
   gap: 32px;
   align-items: start;
-  padding: 24px 0 32px;
+  padding-block: 24px 32px;
   margin-inline: auto;
 }
 
@@ -242,7 +246,7 @@ html.guestbook-open .top-chrome {
   }
   .guestbook-layout {
     width: calc(100% - 40px);
-    padding: 20px 0 24px;
+    padding-block: 20px 24px;
   }
 }
 
