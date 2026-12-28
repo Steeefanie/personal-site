@@ -1,6 +1,6 @@
 # Steeefanie Personal Site
 
-[简体中文](README-CN.md)
+English | [简体中文](README-CN.md)
 
 A statically generated, multilingual personal website for essays, projects, recipes, and small online tools. It is built with Astro and publishes separate Simplified Chinese, Traditional Chinese (Taiwan), and English pages.
 

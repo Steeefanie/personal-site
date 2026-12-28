@@ -1,6 +1,6 @@
 # Steeefanie 个人网站
 
-[English](README.md)
+[English](README.md) | 简体中文
 
 一个基于 Astro 构建的多语言个人内容网站，用于发布随笔、项目、食谱和轻量在线工具。网站采用静态生成架构，分别生成简体中文、台湾繁体和英文页面。
 
